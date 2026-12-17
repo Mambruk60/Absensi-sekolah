@@ -115,6 +115,7 @@ Hasil: `build/app/outputs/flutter-apk/app-release.apk`.
 - [x] Fase 1: skema database + RLS + edge functions
 - [x] Fase 2: webapp inti (dashboard, data master, sesi, izin, laporan, pengaturan)
 - [x] Fase 3: APK inti (login, scan QR, selfie + GPS, riwayat, izin, profil)
+- [x] APK debug berhasil dibangun: `apps/mobile/build/app/outputs/apk/debug/app-debug.apk`
 - [ ] Fase 4: uji coba alur end-to-end dengan data nyata
 - [ ] Fase 5: notifikasi & penyempurnaan laporan
 - [ ] Fase 6: polish UI, app icon, build APK release, deploy webapp
