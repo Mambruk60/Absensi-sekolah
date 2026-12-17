@@ -1,0 +1,314 @@
+"use client";
+
+import { format } from "date-fns";
+import { CalendarClock, Plus, QrCode, Square } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import {
+  Card,
+  EmptyState,
+  Field,
+  inputClass,
+  Modal,
+  Notice,
+  PageHeader,
+  Spinner,
+} from "@/components/ui";
+import { fmtDate, fmtTime } from "@/lib/format";
+import { useAsync } from "@/lib/hooks";
+import { supabase } from "@/lib/supabase";
+import type { AttendanceSession, ClassRow, Subject } from "@/lib/types";
+
+type SessionRow = AttendanceSession & {
+  classes?: { name: string } | null;
+  subjects?: { name: string } | null;
+  attendance_records?: { count: number }[];
+};
+
+function toLocalInput(d: Date) {
+  return format(d, "yyyy-MM-dd'T'HH:mm");
+}
+
+export default function SessionsPage() {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+
+  const now = new Date();
+  const [type, setType] = useState<"mapel" | "gerbang">("mapel");
+  const [label, setLabel] = useState("");
+  const [classId, setClassId] = useState("");
+  const [subjectId, setSubjectId] = useState("");
+  const [starts, setStarts] = useState(toLocalInput(now));
+  const [ends, setEnds] = useState(toLocalInput(new Date(now.getTime() + 15 * 60000)));
+
+  const sessions = useAsync(async () => {
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .select(
+        "*, classes(name), subjects(name), attendance_records(count)"
+      )
+      .order("starts_at", { ascending: false })
+      .limit(60);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as SessionRow[];
+  });
+
+  const classes = useAsync(async () => {
+    const { data, error } = await supabase.from("classes").select("*").order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as ClassRow[];
+  });
+
+  const subjects = useAsync(async () => {
+    const { data, error } = await supabase.from("subjects").select("*").order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Subject[];
+  });
+
+  async function createSession() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      if (type === "mapel" && (!classId || !subjectId)) {
+        throw new Error("Pilih kelas dan mata pelajaran");
+      }
+      const finalLabel =
+        label.trim() ||
+        (type === "gerbang"
+          ? "Gerbang"
+          : `${(subjects.data ?? []).find((s) => s.id === subjectId)?.name ?? "Mapel"} - ${
+              (classes.data ?? []).find((c) => c.id === classId)?.name ?? ""
+            }`);
+      const { error } = await supabase.from("attendance_sessions").insert({
+        type,
+        label: finalLabel,
+        class_id: type === "mapel" ? classId : null,
+        subject_id: type === "mapel" ? subjectId : null,
+        starts_at: new Date(starts).toISOString(),
+        ends_at: new Date(ends).toISOString(),
+      });
+      if (error) throw new Error(error.message);
+      setModalOpen(false);
+      setLabel("");
+      sessions.reload();
+    } catch (e) {
+      setMessage({
+        tone: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function closeSession(row: SessionRow) {
+    const { error } = await supabase
+      .from("attendance_sessions")
+      .update({ is_active: false })
+      .eq("id", row.id);
+    if (!error) sessions.reload();
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Sesi Absensi"
+        description="Buka sesi QR untuk gerbang atau kelas, lalu pantau kehadiran."
+        action={
+          <button
+            onClick={() => setModalOpen(true)}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
+          >
+            <Plus size={16} /> Buka Sesi
+          </button>
+        }
+      />
+
+      {sessions.loading ? (
+        <Spinner />
+      ) : sessions.error ? (
+        <Notice tone="error">Gagal memuat sesi: {sessions.error}</Notice>
+      ) : (sessions.data ?? []).length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<CalendarClock size={20} />}
+            title="Belum ada sesi absensi"
+            description="Buka sesi pertama untuk menampilkan QR absensi."
+          />
+        </Card>
+      ) : (
+        <Card className="overflow-x-auto p-0">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead>
+              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                <th className="px-5 py-3 font-semibold">Sesi</th>
+                <th className="px-5 py-3 font-semibold">Tanggal</th>
+                <th className="px-5 py-3 font-semibold">Waktu</th>
+                <th className="px-5 py-3 font-semibold">Hadir</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(sessions.data ?? []).map((row) => {
+                const isNow =
+                  row.is_active &&
+                  new Date(row.starts_at) <= new Date() &&
+                  new Date(row.ends_at) >= new Date();
+                return (
+                  <tr
+                    key={row.id}
+                    className="border-b border-line/60 last:border-0 hover:bg-slate-50/60"
+                  >
+                    <td className="px-5 py-3">
+                      <p className="font-semibold">{row.label}</p>
+                      <p className="text-xs text-muted">
+                        {row.type === "gerbang"
+                          ? "Gerbang"
+                          : `${row.subjects?.name ?? ""} • ${row.classes?.name ?? ""}`}
+                      </p>
+                    </td>
+                    <td className="px-5 py-3 text-muted">
+                      {fmtDate(row.session_date)}
+                    </td>
+                    <td className="px-5 py-3 text-muted">
+                      {fmtTime(row.starts_at)} - {fmtTime(row.ends_at)}
+                    </td>
+                    <td className="px-5 py-3 font-semibold">
+                      {row.attendance_records?.[0]?.count ?? 0}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          isNow
+                            ? "bg-hadir/10 text-hadir"
+                            : row.is_active
+                              ? "bg-terlambat/10 text-terlambat"
+                              : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {isNow ? "Berjalan" : row.is_active ? "Aktif" : "Ditutup"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-2">
+                        <Link
+                          href={`/sesi/${row.id}`}
+                          className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20"
+                        >
+                          <QrCode size={14} /> QR
+                        </Link>
+                        {row.is_active && (
+                          <button
+                            onClick={() => closeSession(row)}
+                            className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-200"
+                          >
+                            <Square size={12} /> Tutup
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Buka Sesi Absensi">
+        <div className="space-y-4">
+          {message && <Notice tone={message.tone}>{message.text}</Notice>}
+          <Field label="Jenis Sesi">
+            <div className="grid grid-cols-2 gap-2">
+              {(["mapel", "gerbang"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setType(t)}
+                  className={`rounded-xl border px-3 py-2.5 text-sm font-semibold capitalize transition ${
+                    type === t
+                      ? "border-primary bg-primary/5 text-primary"
+                      : "border-line text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  {t === "mapel" ? "Kelas / Mapel" : "Gerbang"}
+                </button>
+              ))}
+            </div>
+          </Field>
+
+          {type === "mapel" && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Kelas">
+                <select
+                  className={inputClass}
+                  value={classId}
+                  onChange={(e) => setClassId(e.target.value)}
+                >
+                  <option value="">- Pilih -</option>
+                  {(classes.data ?? []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Mata Pelajaran">
+                <select
+                  className={inputClass}
+                  value={subjectId}
+                  onChange={(e) => setSubjectId(e.target.value)}
+                >
+                  <option value="">- Pilih -</option>
+                  {(subjects.data ?? []).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          )}
+
+          <Field label="Label Sesi" hint="Kosongkan untuk label otomatis.">
+            <input
+              className={inputClass}
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder={type === "gerbang" ? "Masuk / Pulang" : "Matematika - X IPA 1"}
+            />
+          </Field>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Mulai">
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={starts}
+                onChange={(e) => setStarts(e.target.value)}
+              />
+            </Field>
+            <Field label="Selesai">
+              <input
+                type="datetime-local"
+                className={inputClass}
+                value={ends}
+                onChange={(e) => setEnds(e.target.value)}
+              />
+            </Field>
+          </div>
+
+          <button
+            onClick={createSession}
+            disabled={busy}
+            className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+          >
+            {busy ? "Membuka..." : "Buka Sesi"}
+          </button>
+        </div>
+      </Modal>
+    </div>
+  );
+}

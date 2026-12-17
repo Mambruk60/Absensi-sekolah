@@ -1,0 +1,306 @@
+"use client";
+
+import { format } from "date-fns";
+import {
+  CheckCircle2,
+  Clock4,
+  Maximize2,
+  Minimize2,
+  RefreshCw,
+  Square,
+  Users,
+} from "lucide-react";
+import { useParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import QRCode from "react-qr-code";
+
+import { Card, Notice, Spinner, StatusBadge } from "@/components/ui";
+import { fmtDate, fmtTime } from "@/lib/format";
+import { useAsync } from "@/lib/hooks";
+import { supabase } from "@/lib/supabase";
+import type { AttendanceSession } from "@/lib/types";
+
+interface RecordRow {
+  id: string;
+  student_id: string;
+  status: string;
+  method: string;
+  checked_at: string;
+  distance_m: number | null;
+  profiles?: { full_name: string; nis: string | null } | null;
+}
+
+interface MemberRow {
+  student_id: string;
+  profiles?: { full_name: string; nis: string | null } | null;
+}
+
+const TOKEN_ROTATE_MS = 30_000;
+
+export default function SessionDetailPage() {
+  const params = useParams<{ id: string }>();
+  const sessionId = params.id;
+
+  const [token, setToken] = useState<string>("");
+  const [countdown, setCountdown] = useState(TOKEN_ROTATE_MS / 1000);
+  const [projector, setProjector] = useState(false);
+  const [tick, setTick] = useState(0);
+
+  const session = useAsync(async () => {
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .select("*, classes(name), subjects(name)")
+      .eq("id", sessionId)
+      .single();
+    if (error) throw new Error(error.message);
+    return data as AttendanceSession & {
+      classes?: { name: string } | null;
+      subjects?: { name: string } | null;
+    };
+  }, [sessionId]);
+
+  const records = useAsync(async () => {
+    const { data, error } = await supabase
+      .from("attendance_records")
+      .select("id, student_id, status, method, checked_at, distance_m, profiles(full_name, nis)")
+      .eq("session_id", sessionId)
+      .order("checked_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as RecordRow[];
+  }, [sessionId, tick]);
+
+  const members = useAsync(async () => {
+    const classId = session.data?.class_id;
+    if (!classId) return [] as MemberRow[];
+    const { data, error } = await supabase
+      .from("class_members")
+      .select("student_id, profiles(full_name, nis)")
+      .eq("class_id", classId)
+      .order("student_id");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as unknown as MemberRow[];
+  }, [session.data?.class_id]);
+
+  // Token QR: dibuat ulang tiap 30 detik selama sesi aktif.
+  const rotateToken = useCallback(async () => {
+    if (!sessionId) return;
+    const next = `${sessionId.replaceAll("-", "").slice(0, 8)}-${crypto.randomUUID()}`;
+    const { error } = await supabase
+      .from("session_tokens")
+      .upsert({ session_id: sessionId, token: next, updated_at: new Date().toISOString() });
+    if (!error) setToken(next);
+    setCountdown(TOKEN_ROTATE_MS / 1000);
+  }, [sessionId]);
+
+  useEffect(() => {
+    rotateToken();
+    const interval = setInterval(rotateToken, TOKEN_ROTATE_MS);
+    return () => clearInterval(interval);
+  }, [rotateToken]);
+
+  useEffect(() => {
+    const interval = setInterval(
+      () => setCountdown((c) => Math.max(c - 1, 0)),
+      1000
+    );
+    return () => clearInterval(interval);
+  }, []);
+
+  // Refresh monitoring tiap 15 detik (fallback bila realtime mati).
+  useEffect(() => {
+    const interval = setInterval(() => setTick((t) => t + 1), 15_000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const presentIds = useMemo(
+    () => new Set((records.data ?? []).map((r) => r.student_id)),
+    [records.data]
+  );
+
+  async function closeSession() {
+    if (!window.confirm("Tutup sesi? Siswa yang belum absen (sesi mapel) akan ditandai Alfa.")) {
+      return;
+    }
+    const row = session.data;
+    if (!row) return;
+
+    if (row.type === "mapel" && row.class_id) {
+      const missing = (members.data ?? []).filter((m) => !presentIds.has(m.student_id));
+      const { data: userData } = await supabase.auth.getUser();
+      if (missing.length > 0) {
+        await supabase.from("attendance_records").insert(
+          missing.map((m) => ({
+            session_id: row.id,
+            student_id: m.student_id,
+            status: "alfa",
+            method: "manual",
+            marked_by: userData.user?.id,
+            notes: "Ditutup sesi tanpa absen",
+          }))
+        );
+      }
+    }
+    await supabase
+      .from("attendance_sessions")
+      .update({ is_active: false })
+      .eq("id", row.id);
+    session.reload();
+    records.reload();
+  }
+
+  if (session.loading) return <Spinner />;
+  if (session.error || !session.data) {
+    return <Notice tone="error">Sesi tidak ditemukan: {session.error}</Notice>;
+  }
+
+  const row = session.data;
+  const total = members.data?.length ?? 0;
+  const hadir = records.data?.length ?? 0;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold sm:text-2xl">{row.label}</h1>
+          <p className="mt-1 text-sm text-muted">
+            {fmtDate(row.session_date)} • {fmtTime(row.starts_at)} -{" "}
+            {fmtTime(row.ends_at)} •{" "}
+            {row.is_active ? (
+              <span className="font-semibold text-hadir">Sesi aktif</span>
+            ) : (
+              <span className="font-semibold text-muted">Sesi ditutup</span>
+            )}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              records.reload();
+              setTick((t) => t + 1);
+            }}
+            className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50"
+          >
+            <RefreshCw size={15} /> Refresh
+          </button>
+          {row.is_active && (
+            <button
+              onClick={closeSession}
+              className="flex items-center gap-2 rounded-xl bg-alfa px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+            >
+              <Square size={14} /> Tutup Sesi
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[380px_1fr]">
+        <Card className="text-center">
+          <h2 className="text-sm font-bold">QR Absensi</h2>
+          <p className="mt-1 text-xs text-muted">
+            Tampilkan di proyektor. Kode berganti otomatis tiap 30 detik.
+          </p>
+          <div className="mt-4 flex justify-center">
+            <div className="rounded-2xl border border-line bg-white p-4">
+              {token ? (
+                <QRCode value={token} size={220} />
+              ) : (
+                <div className="flex h-[220px] w-[220px] items-center justify-center">
+                  <Spinner className="py-0" />
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center justify-center gap-2 text-xs text-muted">
+            <Clock4 size={13} /> Kode baru dalam {countdown} detik
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-primary transition-all duration-1000"
+              style={{ width: `${(countdown / (TOKEN_ROTATE_MS / 1000)) * 100}%` }}
+            />
+          </div>
+          <button
+            onClick={() => setProjector(true)}
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark"
+          >
+            <Maximize2 size={15} /> Mode Proyektor
+          </button>
+        </Card>
+
+        <Card className="p-0">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold">
+              <Users size={16} className="text-primary" /> Kehadiran
+            </h2>
+            <span className="text-xs font-semibold text-muted">
+              {total > 0 ? `${hadir}/${total} siswa` : `${hadir} catatan`}
+            </span>
+          </div>
+
+          {records.loading ? (
+            <Spinner />
+          ) : (records.data ?? []).length === 0 ? (
+            <p className="p-5 text-sm text-muted">Belum ada yang absen.</p>
+          ) : (
+            <ul className="divide-y divide-line/60">
+              {(records.data ?? []).map((r) => (
+                <li key={r.id} className="flex items-center justify-between px-5 py-3">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      {(r.profiles?.full_name ?? "?")
+                        .split(" ")
+                        .slice(0, 2)
+                        .map((w) => w[0])
+                        .join("")}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">
+                        {r.profiles?.full_name ?? "Siswa"}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {r.profiles?.nis ?? "-"} • {fmtTime(r.checked_at)}
+                        {r.method === "manual" ? " • manual" : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <StatusBadge status={r.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {total > 0 && (
+            <div className="border-t border-line px-5 py-3 text-xs text-muted">
+              <CheckCircle2 size={13} className="mr-1 inline text-hadir" />
+              {total - hadir} siswa belum absen
+            </div>
+          )}
+        </Card>
+      </div>
+
+      {projector && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-8">
+          <button
+            onClick={() => setProjector(false)}
+            className="absolute right-6 top-6 rounded-xl border border-line p-2 text-muted hover:bg-slate-50"
+            aria-label="Keluar mode proyektor"
+          >
+            <Minimize2 size={20} />
+          </button>
+          <div>
+            <h2 className="text-center text-2xl font-extrabold">{row.label}</h2>
+            <p className="mt-1 text-center text-sm text-muted">
+              Scan QR dengan aplikasi Absensi Sekolah
+            </p>
+          </div>
+          <div className="rounded-3xl border-4 border-primary/20 bg-white p-8">
+            {token ? <QRCode value={token} size={360} /> : <Spinner className="py-0" />}
+          </div>
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <Clock4 size={15} /> Kode berganti dalam {countdown} detik
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
