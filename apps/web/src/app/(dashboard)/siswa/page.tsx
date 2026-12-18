@@ -4,6 +4,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Smartphone,
   UserCheck,
   UserX,
 } from "lucide-react";
@@ -25,6 +26,7 @@ import type { ClassRow, Profile } from "@/lib/types";
 
 type StudentRow = Profile & {
   class_members?: { classes: { id: string; name: string } | null }[];
+  devices?: { device_id: string }[];
 };
 
 interface FormState {
@@ -56,7 +58,7 @@ export default function StudentsPage() {
   const students = useAsync(async () => {
     const { data, error } = await supabase
       .from("profiles")
-      .select("*, class_members(classes(id, name))")
+      .select("*, class_members(classes(id, name)), devices(device_id)")
       .eq("role", "siswa")
       .order("full_name");
     if (error) throw new Error(error.message);
@@ -173,6 +175,25 @@ export default function StudentsPage() {
     if (!error) students.reload();
   }
 
+  async function resetDevice(student: StudentRow) {
+    if (
+      !window.confirm(
+        `Reset HP terikat untuk ${student.full_name}? Setelah ini siswa bisa absen dari HP baru.`
+      )
+    ) {
+      return;
+    }
+    const { error } = await supabase
+      .from("devices")
+      .delete()
+      .eq("profile_id", student.id);
+    if (error) {
+      window.alert(error.message);
+      return;
+    }
+    students.reload();
+  }
+
   return (
     <div>
       <PageHeader
@@ -250,6 +271,16 @@ export default function StudentsPage() {
                       >
                         <Pencil size={15} />
                       </button>
+                      {s.devices && s.devices.length > 0 && (
+                        <button
+                          onClick={() => resetDevice(s)}
+                          className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
+                          aria-label="Reset perangkat"
+                          title="Reset HP terikat"
+                        >
+                          <Smartphone size={15} />
+                        </button>
+                      )}
                       <button
                         onClick={() => toggleActive(s)}
                         className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"

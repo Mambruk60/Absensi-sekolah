@@ -25,6 +25,7 @@ interface SchoolForm {
   checkin_late: string;
   checkin_close: string;
   checkout_start: string;
+  checkout_end: string;
 }
 
 const emptyForm: SchoolForm = {
@@ -37,6 +38,7 @@ const emptyForm: SchoolForm = {
   checkin_late: "07:15",
   checkin_close: "09:00",
   checkout_start: "13:00",
+  checkout_end: "17:00",
 };
 
 export default function SettingsPage() {
@@ -67,6 +69,7 @@ export default function SettingsPage() {
       checkin_late: (s.checkin_late ?? "07:15").slice(0, 5),
       checkin_close: (s.checkin_close ?? "09:00").slice(0, 5),
       checkout_start: (s.checkout_start ?? "13:00").slice(0, 5),
+      checkout_end: (s.checkout_end ?? "17:00").slice(0, 5),
     });
   }, [school.data]);
 
@@ -104,6 +107,7 @@ export default function SettingsPage() {
           checkin_late: `${form.checkin_late}:00`,
           checkin_close: `${form.checkin_close}:00`,
           checkout_start: `${form.checkout_start}:00`,
+          checkout_end: `${form.checkout_end}:00`,
         })
         .eq("id", school.data.id);
       if (error) throw new Error(error.message);
@@ -220,6 +224,14 @@ export default function SettingsPage() {
                   className={inputClass}
                   value={form.checkout_start}
                   onChange={(e) => setForm({ ...form, checkout_start: e.target.value })}
+                />
+              </Field>
+              <Field label="Gerbang Pulang Ditutup">
+                <input
+                  type="time"
+                  className={inputClass}
+                  value={form.checkout_end}
+                  onChange={(e) => setForm({ ...form, checkout_end: e.target.value })}
                 />
               </Field>
             </div>

@@ -1,16 +1,47 @@
-import { format, parseISO } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
+/**
+ * Format tanggal/jam dalam zona waktu sekolah, bukan zona perangkat.
+ * Sekolah berada di Indonesia (WIB), jadi tampilan tetap konsisten
+ * walau komputer/HP pengguna di-set ke zona waktu lain.
+ */
+export const SCHOOL_TZ = "Asia/Jakarta";
+
+const dateFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+const dateTimeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const timeFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** Parse nilai ISO; string tanggal murni (yyyy-MM-dd) dianggap tengah malam WIB. */
+function toDate(value: string): Date {
+  return new Date(value.length === 10 ? `${value}T00:00:00+07:00` : value);
+}
 
 export const fmtDate = (value?: string | null) =>
-  value ? format(parseISO(value), "d MMM yyyy", { locale: idLocale }) : "-";
+  value ? dateFmt.format(toDate(value)) : "-";
 
 export const fmtDateTime = (value?: string | null) =>
-  value
-    ? format(parseISO(value), "d MMM yyyy HH:mm", { locale: idLocale })
-    : "-";
+  value ? dateTimeFmt.format(toDate(value)) : "-";
 
 export const fmtTime = (value?: string | null) =>
-  value ? format(parseISO(value), "HH:mm") : "-";
+  value ? timeFmt.format(toDate(value)) : "-";
 
 export const statusLabel: Record<string, string> = {
   hadir: "Hadir",

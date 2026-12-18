@@ -28,6 +28,7 @@ export interface School {
   checkin_late: string;
   checkin_close: string;
   checkout_start: string;
+  checkout_end: string;
 }
 
 export interface ClassRow {

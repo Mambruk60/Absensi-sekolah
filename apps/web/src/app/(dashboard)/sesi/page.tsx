@@ -3,8 +3,9 @@
 import { format } from "date-fns";
 import { CalendarClock, Plus, QrCode, Square } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { AttendanceCalendar } from "@/components/attendance-calendar";
 import {
   Card,
   EmptyState,
@@ -33,6 +34,7 @@ function toLocalInput(d: Date) {
 
 export default function SessionsPage() {
   const { profile } = useAuth();
+  const [tab, setTab] = useState<"riwayat" | "kalender">("riwayat");
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
@@ -56,6 +58,14 @@ export default function SessionsPage() {
     if (error) throw new Error(error.message);
     return (data ?? []) as SessionRow[];
   });
+
+  // Sesi hari ini dibuat otomatis (gerbang + mapel dari jadwal semester).
+  useEffect(() => {
+    supabase.rpc("ensure_sessions_for_date").then(({ error }) => {
+      if (!error) sessions.reload();
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const classes = useAsync(async () => {
     const { data, error } = await supabase.from("classes").select("*").order("name");
@@ -122,15 +132,46 @@ export default function SessionsPage() {
         title="Sesi Absensi"
         description="Buka sesi QR untuk gerbang atau kelas, lalu pantau kehadiran."
         action={
-          <button
-            onClick={() => setModalOpen(true)}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
-          >
-            <Plus size={16} /> Buka Sesi
-          </button>
+          <div className="flex gap-2">
+            <Link
+              href="/gerbang"
+              className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50"
+            >
+              <QrCode size={16} /> Kios Gerbang
+            </Link>
+            <button
+              onClick={() => setModalOpen(true)}
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
+            >
+              <Plus size={16} /> Buka Sesi
+            </button>
+          </div>
         }
       />
 
+      <div className="mb-4 flex w-fit gap-1 rounded-xl bg-slate-100 p-1">
+        {(
+          [
+            { key: "riwayat", label: "Riwayat Sesi" },
+            { key: "kalender", label: "Kalender Mengajar & Libur" },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setTab(t.key)}
+            className={`rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              tab === t.key ? "bg-white text-primary shadow-sm" : "text-slate-600"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "kalender" && <AttendanceCalendar />}
+
+      {tab === "riwayat" && (
+        <>
       {sessions.loading ? (
         <Spinner />
       ) : sessions.error ? (
@@ -221,6 +262,8 @@ export default function SessionsPage() {
             </tbody>
           </table>
         </Card>
+      )}
+        </>
       )}
 
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title="Buka Sesi Absensi">

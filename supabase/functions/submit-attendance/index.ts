@@ -142,16 +142,28 @@ Deno.serve(async (req) => {
   }
 
   // ---------- Validasi token QR & sesi ----------
+  // Token berganti tiap 30 detik; token sebelumnya tetap diterima
+  // sebentar agar siswa yang scan tepat saat rotasi tidak ditolak.
+  const TOKEN_TTL_MS = 3 * 60 * 1000;
+  if (!/^[A-Za-z0-9-]{8,80}$/.test(token)) {
+    return fail("QR_INVALID", "QR tidak dikenali");
+  }
   const nowIso = new Date().toISOString();
-  const { data: tokenRow } = await admin
+  const { data: tokenRows } = await admin
     .from("session_tokens")
-    .select("session_id, token, attendance_sessions!inner(id, school_id, type, label, starts_at, ends_at, is_active)")
-    .eq("token", token)
-    .maybeSingle();
+    .select(
+      "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, starts_at, ends_at, is_active)"
+    )
+    .or(`token.eq.${token},prev_token.eq.${token}`)
+    .limit(1);
 
+  const tokenRow = tokenRows?.[0];
   const session = (tokenRow as any)?.attendance_sessions;
   if (!tokenRow || !session) {
     return fail("QR_INVALID", "QR tidak dikenali");
+  }
+  if (Date.now() - new Date(tokenRow.updated_at).getTime() > TOKEN_TTL_MS) {
+    return fail("QR_EXPIRED", "QR sudah kedaluwarsa. Scan ulang QR terbaru.");
   }
   if (session.school_id !== profile.school_id) {
     return fail("WRONG_SCHOOL", "QR bukan untuk sekolahmu", 403);

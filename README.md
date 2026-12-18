@@ -12,10 +12,14 @@ Sistem absensi siswa sekolah: **APK Android** untuk siswa + **webapp manajemen**
 
 ## Fitur
 
-- **Absensi harian** (gerbang): scan QR + selfie + GPS geofence, masuk/pulang, deteksi terlambat
-- **Absensi per mata pelajaran**: guru membuka sesi, QR tampil di proyektor (token berganti tiap 30 detik), monitoring kehadiran
+- **Absensi harian otomatis** (gerbang): sesi masuk/pulang dibuat sendiri setiap hari dari jam sekolah - admin tidak perlu membuka sesi; scan QR + selfie + GPS geofence; deteksi terlambat
+- **Kios Gerbang**: layar QR penuh untuk gerbang, token berganti tiap 30 detik
+- **Absensi per mata pelajaran**: sesi mapel otomatis dari jadwal pelajaran; guru tinggal menampilkan QR
+- **Jadwal & semester**: jadwal pelajaran per kelas per semester; saat pindah semester, semester lama diarsipkan dan fokus pindah ke yang baru
+- **Kalender mengajar & libur**: kalender bulanan berisi jadwal, sesi, dan hari libur yang bisa diedit
 - **Izin/sakit**: pengajuan dari APK (dengan lampiran surat), approval di webapp
 - **Laporan**: rekap per siswa per bulan, filter kelas, export CSV
+- **Perlindungan & fallback lapangan**: token QR kedaluwarsa (3 menit), token lama tetap diterima saat transisi rotasi, 1 akun = 1 HP (bisa di-reset admin), guru piket bisa menandai manual
 - **Role-based access**: admin, guru, siswa (Row Level Security di database)
 
 ## Struktur
@@ -129,5 +133,7 @@ Keduanya **sengaja tidak masuk git** (lihat `.gitignore`). Simpan dengan aman da
 - [x] Uji end-to-end pada project Supabase nyata: login admin, pengaturan sekolah, sesi QR, validasi edge function (QR palsu, geofence, terlambat, dobel)
 - [x] App icon kustom + favicon web
 - [x] APK release bertanda tangan keystore sendiri: `app-release.apk`
+- [x] Semester & jadwal pelajaran, sesi otomatis harian + per mapel, kalender mengajar & libur, kios gerbang
+- [x] Hardening lapangan: TTL token QR, toleransi rotasi token, reset perangkat, tandai manual, tampilan jam WIB
 - [ ] Notifikasi (WhatsApp/email ke orang tua) & penyempurnaan laporan
 - [ ] Deploy webapp ke hosting

@@ -8,6 +8,7 @@ import {
   Minimize2,
   RefreshCw,
   Square,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { useParams } from "next/navigation";
@@ -45,6 +46,49 @@ export default function SessionDetailPage() {
   const [countdown, setCountdown] = useState(TOKEN_ROTATE_MS / 1000);
   const [projector, setProjector] = useState(false);
   const [tick, setTick] = useState(0);
+  const [manualStudent, setManualStudent] = useState("");
+  const [manualStatus, setManualStatus] = useState("hadir");
+  const [manualBusy, setManualBusy] = useState(false);
+  const [manualMessage, setManualMessage] = useState<string | null>(null);
+
+  const studentList = useAsync(async () => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, full_name, nis")
+      .eq("role", "siswa")
+      .eq("is_active", true)
+      .order("full_name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { id: string; full_name: string; nis: string | null }[];
+  }, []);
+
+  async function markManual() {
+    if (!manualStudent) {
+      setManualMessage("Pilih siswa dulu");
+      return;
+    }
+    setManualBusy(true);
+    setManualMessage(null);
+    const { data: userData } = await supabase.auth.getUser();
+    const { error } = await supabase.from("attendance_records").insert({
+      session_id: sessionId,
+      student_id: manualStudent,
+      status: manualStatus,
+      method: "manual",
+      marked_by: userData.user?.id,
+      notes: "Dicatat manual oleh staf",
+    });
+    setManualBusy(false);
+    if (error) {
+      setManualMessage(
+        error.code === "23505" ? "Siswa ini sudah punya catatan di sesi ini" : error.message
+      );
+      return;
+    }
+    setManualMessage("Kehadiran tersimpan");
+    setManualStudent("");
+    records.reload();
+  }
 
   const session = useAsync(async () => {
     const { data, error } = await supabase
@@ -82,12 +126,14 @@ export default function SessionDetailPage() {
   }, [session.data?.class_id]);
 
   // Token QR: dibuat ulang tiap 30 detik selama sesi aktif.
+  // Lewat RPC agar token lama disimpan sebagai prev_token.
   const rotateToken = useCallback(async () => {
     if (!sessionId) return;
     const next = `${sessionId.replaceAll("-", "").slice(0, 8)}-${crypto.randomUUID()}`;
-    const { error } = await supabase
-      .from("session_tokens")
-      .upsert({ session_id: sessionId, token: next, updated_at: new Date().toISOString() });
+    const { error } = await supabase.rpc("rotate_session_token", {
+      p_session_id: sessionId,
+      p_token: next,
+    });
     if (!error) setToken(next);
     setCountdown(TOKEN_ROTATE_MS / 1000);
   }, [sessionId]);
@@ -277,6 +323,51 @@ export default function SessionDetailPage() {
           )}
         </Card>
       </div>
+
+      <Card className="mt-5">
+        <h2 className="mb-1 flex items-center gap-2 text-sm font-bold">
+          <UserPlus size={16} className="text-primary" /> Tandai Manual
+        </h2>
+        <p className="mb-3 text-xs text-muted">
+          Untuk siswa yang HP-nya mati, tidak dibawa, atau GPS bermasalah.
+        </p>
+        {manualMessage && (
+          <p className="mb-2 text-xs font-semibold text-primary">{manualMessage}</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={manualStudent}
+            onChange={(e) => setManualStudent(e.target.value)}
+            className="min-w-[220px] flex-1 rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary"
+          >
+            <option value="">- Pilih siswa -</option>
+            {(studentList.data ?? []).map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.full_name}
+                {s.nis ? ` (${s.nis})` : ""}
+              </option>
+            ))}
+          </select>
+          <select
+            value={manualStatus}
+            onChange={(e) => setManualStatus(e.target.value)}
+            className="rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary"
+          >
+            <option value="hadir">Hadir</option>
+            <option value="terlambat">Terlambat</option>
+            <option value="izin">Izin</option>
+            <option value="sakit">Sakit</option>
+            <option value="alfa">Alfa</option>
+          </select>
+          <button
+            onClick={markManual}
+            disabled={manualBusy}
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+          >
+            {manualBusy ? "Menyimpan..." : "Simpan"}
+          </button>
+        </div>
+      </Card>
 
       {projector && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-8">
