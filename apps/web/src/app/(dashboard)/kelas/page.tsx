@@ -13,6 +13,7 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { ClassRow, Profile } from "@/lib/types";
@@ -60,7 +61,6 @@ export default function ClassesPage() {
       .from("profiles")
       .select("*")
       .eq("role", "guru")
-      .eq("is_active", true)
       .order("full_name");
     if (error) throw new Error(error.message);
     return (data ?? []) as Profile[];
@@ -77,7 +77,7 @@ export default function ClassesPage() {
     setEditing(row);
     setForm({
       name: row.name,
-      grade: String(row.grade ?? "10"),
+      grade: row.grade == null ? "" : String(row.grade),
       academic_year: row.academic_year,
       homeroom_teacher_id: row.homeroom_teacher_id ?? "",
     });
@@ -92,21 +92,30 @@ export default function ClassesPage() {
       if (!form.name.trim()) throw new Error("Nama kelas wajib diisi");
       const payload = {
         name: form.name.trim(),
-        grade: Number(form.grade) || null,
+        grade: form.grade ? Number(form.grade) : null,
         academic_year: form.academic_year.trim() || "2026/2027",
         homeroom_teacher_id: form.homeroom_teacher_id || null,
       };
-      const { error } = editing
-        ? await supabase.from("classes").update(payload).eq("id", editing.id)
-        : await supabase.from("classes").insert(payload);
-      if (error) throw new Error(error.message);
+      const { data: saved, error } = editing
+        ? await supabase
+            .from("classes")
+            .update(payload)
+            .eq("id", editing.id)
+            .select("id")
+        : await supabase.from("classes").insert(payload).select("id");
+      if (error) throw new Error(friendlyDbError(error.message));
+      if (editing && (!saved || saved.length === 0)) {
+        throw new Error(
+          "Perubahan kelas tidak tersimpan. Mungkin hanya admin yang berhak."
+        );
+      }
       setMessage({ tone: "success", text: editing ? "Kelas diperbarui" : "Kelas dibuat" });
       classes.reload();
       if (!editing) setModalOpen(false);
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -115,9 +124,20 @@ export default function ClassesPage() {
 
   async function remove(row: ClassWithMeta) {
     if (!window.confirm(`Hapus kelas ${row.name}? Anggota kelas akan dilepas.`)) return;
-    const { error } = await supabase.from("classes").delete().eq("id", row.id);
+    const { data: deleted, error } = await supabase
+      .from("classes")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
     if (error) {
-      setMessage({ tone: "error", text: error.message });
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
+      return;
+    }
+    if (!deleted || deleted.length === 0) {
+      setMessage({
+        tone: "error",
+        text: "Kelas tidak terhapus. Mungkin hanya admin yang berhak.",
+      });
       return;
     }
     classes.reload();
@@ -137,6 +157,12 @@ export default function ClassesPage() {
           </button>
         }
       />
+
+      {message && !modalOpen && (
+        <div className="mb-4">
+          <Notice tone={message.tone}>{message.text}</Notice>
+        </div>
+      )}
 
       {classes.loading ? (
         <Spinner />
@@ -199,6 +225,11 @@ export default function ClassesPage() {
       >
         <div className="space-y-4">
           {message && <Notice tone={message.tone}>{message.text}</Notice>}
+          {teachers.error && (
+            <Notice tone="error">
+              Gagal memuat daftar guru: {teachers.error}
+            </Notice>
+          )}
           <Field label="Nama Kelas">
             <input
               className={inputClass}
@@ -214,9 +245,14 @@ export default function ClassesPage() {
                 value={form.grade}
                 onChange={(e) => setForm({ ...form, grade: e.target.value })}
               >
+                <option value="">-</option>
                 <option value="10">10</option>
                 <option value="11">11</option>
                 <option value="12">12</option>
+                {form.grade &&
+                  !["10", "11", "12"].includes(form.grade) && (
+                    <option value={form.grade}>{form.grade}</option>
+                  )}
               </select>
             </Field>
             <Field label="Tahun Ajaran">
@@ -242,6 +278,7 @@ export default function ClassesPage() {
               {(teachers.data ?? []).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.full_name}
+                  {t.is_active ? "" : " (nonaktif)"}
                 </option>
               ))}
             </select>

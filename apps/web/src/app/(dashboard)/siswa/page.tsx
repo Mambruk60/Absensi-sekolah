@@ -20,8 +20,10 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
-import { supabase } from "@/lib/supabase";
+import { getFunctionErrorMessage, supabase } from "@/lib/supabase";
 import type { ClassRow, Profile } from "@/lib/types";
 
 type StudentRow = Profile & {
@@ -48,6 +50,8 @@ const emptyForm: FormState = {
 };
 
 export default function StudentsPage() {
+  const { profile } = useAuth();
+  const isAdmin = profile?.role === "admin";
   const [search, setSearch] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<StudentRow | null>(null);
@@ -107,26 +111,60 @@ export default function StudentsPage() {
   }
 
   async function save() {
+    if (!form.full_name.trim()) {
+      setMessage({ tone: "error", text: "Nama lengkap wajib diisi" });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
       if (editing) {
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from("profiles")
           .update({
             full_name: form.full_name.trim(),
             nis: form.nis.trim() || null,
             phone: form.phone.trim() || null,
           })
-          .eq("id", editing.id);
-        if (error) throw new Error(error.message);
+          .eq("id", editing.id)
+          .select("id");
+        if (error) throw new Error(friendlyDbError(error.message));
+        if (!updated || updated.length === 0) {
+          throw new Error(
+            "Perubahan profil tidak tersimpan. Mungkin hanya admin yang berhak."
+          );
+        }
 
-        await supabase.from("class_members").delete().eq("student_id", editing.id);
-        if (form.class_id) {
+        // Ganti hanya keanggotaan utama; keanggotaan lain tidak disentuh.
+        const { data: memberships } = await supabase
+          .from("class_members")
+          .select("id, class_id")
+          .eq("student_id", editing.id);
+        const primary = memberships?.[0];
+        if (primary && primary.class_id !== form.class_id) {
+          const { error: deleteError } = await supabase
+            .from("class_members")
+            .delete()
+            .eq("id", primary.id);
+          if (deleteError) throw new Error(friendlyDbError(deleteError.message));
+          if (form.class_id) {
+            const { error: memberError } = await supabase
+              .from("class_members")
+              .insert({ class_id: form.class_id, student_id: editing.id });
+            if (memberError) {
+              // Pulihkan keanggotaan lama agar siswa tidak kehilangan kelas.
+              await supabase.from("class_members").insert({
+                class_id: primary.class_id,
+                student_id: editing.id,
+              });
+              throw new Error(friendlyDbError(memberError.message));
+            }
+          }
+        } else if (!primary && form.class_id) {
           const { error: memberError } = await supabase
             .from("class_members")
             .insert({ class_id: form.class_id, student_id: editing.id });
-          if (memberError) throw new Error(memberError.message);
+          if (memberError) throw new Error(friendlyDbError(memberError.message));
         }
         setMessage({ tone: "success", text: "Data siswa diperbarui" });
         students.reload();
@@ -149,9 +187,19 @@ export default function StudentsPage() {
           }
         );
         const payload = (data as Record<string, unknown> | null) ?? {};
-        if (error) throw new Error(String(payload.message ?? error.message));
+        if (error) {
+          throw new Error(
+            friendlyDbError(await getFunctionErrorMessage(error, data))
+          );
+        }
         if (payload.ok !== true) {
-          throw new Error(String(payload.message ?? "Gagal membuat akun"));
+          throw new Error(
+            friendlyDbError(
+              typeof payload.message === "string"
+                ? payload.message
+                : "Gagal membuat akun"
+            )
+          );
         }
         setMessage({ tone: "success", text: "Akun siswa dibuat" });
         students.reload();
@@ -160,7 +208,7 @@ export default function StudentsPage() {
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -168,11 +216,31 @@ export default function StudentsPage() {
   }
 
   async function toggleActive(student: StudentRow) {
-    const { error } = await supabase
+    if (
+      student.is_active &&
+      !window.confirm(
+        `Nonaktifkan ${student.full_name}? Siswa ini tidak akan bisa login/absen.`
+      )
+    ) {
+      return;
+    }
+    const { data, error } = await supabase
       .from("profiles")
       .update({ is_active: !student.is_active })
-      .eq("id", student.id);
-    if (!error) students.reload();
+      .eq("id", student.id)
+      .select("id");
+    if (error) {
+      window.alert(friendlyDbError(error.message));
+      return;
+    }
+    if (!data || data.length === 0) {
+      window.alert(
+        "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri."
+      );
+      students.reload();
+      return;
+    }
+    students.reload();
   }
 
   async function resetDevice(student: StudentRow) {
@@ -209,6 +277,12 @@ export default function StudentsPage() {
         }
       />
 
+      {message && !modalOpen && (
+        <div className="mb-4">
+          <Notice tone={message.tone}>{message.text}</Notice>
+        </div>
+      )}
+
       <Card className="mb-4 flex items-center gap-3 py-3">
         <Search size={16} className="text-muted" />
         <input
@@ -225,11 +299,27 @@ export default function StudentsPage() {
         <Notice tone="error">Gagal memuat siswa: {students.error}</Notice>
       ) : filtered.length === 0 ? (
         <Card>
-          <EmptyState
-            icon={<UserX size={20} />}
-            title="Belum ada siswa"
-            description="Tambahkan siswa pertama dengan tombol di atas."
-          />
+          {search.trim() ? (
+            <div className="flex flex-col items-center gap-3 py-12 text-center">
+              <EmptyState
+                icon={<UserX size={20} />}
+                title="Tidak ditemukan"
+                description={`Tidak ada siswa yang cocok dengan "${search.trim()}".`}
+              />
+              <button
+                onClick={() => setSearch("")}
+                className="rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-slate-50"
+              >
+                Bersihkan pencarian
+              </button>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<UserX size={20} />}
+              title="Belum ada siswa"
+              description="Tambahkan siswa pertama dengan tombol di atas."
+            />
+          )}
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
@@ -271,7 +361,7 @@ export default function StudentsPage() {
                       >
                         <Pencil size={15} />
                       </button>
-                      {s.devices && s.devices.length > 0 && (
+                      {isAdmin && s.devices && s.devices.length > 0 && (
                         <button
                           onClick={() => resetDevice(s)}
                           className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
@@ -304,6 +394,12 @@ export default function StudentsPage() {
       >
         <div className="space-y-4">
           {message && <Notice tone={message.tone}>{message.text}</Notice>}
+          {classes.error && (
+            <Notice tone="error">
+              Gagal memuat daftar kelas: {classes.error}. Simpan dinonaktifkan
+              agar pilihan kelas tidak hilang.
+            </Notice>
+          )}
           <Field label="Nama Lengkap">
             <input
               className={inputClass}
@@ -349,7 +445,8 @@ export default function StudentsPage() {
               </Field>
               <Field label="Password Awal" hint="Minimal 6 karakter, minta siswa menggantinya nanti.">
                 <input
-                  type="text"
+                  type="password"
+                  autoComplete="new-password"
                   className={inputClass}
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -368,7 +465,7 @@ export default function StudentsPage() {
           </Field>
           <button
             onClick={save}
-            disabled={busy}
+            disabled={busy || !!classes.error}
             className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
           >
             {busy ? "Menyimpan..." : editing ? "Simpan Perubahan" : "Buat Akun Siswa"}

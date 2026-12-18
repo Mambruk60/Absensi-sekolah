@@ -145,3 +145,26 @@ export const roleLabel: Record<string, string> = {
   guru: "Guru",
   siswa: "Siswa",
 };
+
+/** Ubah pesan error database mentah menjadi pesan ramah berbahasa Indonesia. */
+export function friendlyDbError(message: string): string {
+  if (/profiles_nis_unique/i.test(message)) {
+    return "NIS sudah dipakai siswa lain di sekolah ini.";
+  }
+  if (/profiles_nip_unique/i.test(message)) {
+    return "NIP sudah dipakai guru lain di sekolah ini.";
+  }
+  if (/duplicate key/i.test(message)) {
+    return "Data duplikat: nilai tersebut sudah dipakai.";
+  }
+  if (/row-level security/i.test(message)) {
+    return "Izin tidak cukup. Hanya admin sekolah yang bisa melakukan perubahan ini.";
+  }
+  if (/violates check constraint|check constraint/i.test(message)) {
+    return "Data tidak valid. Periksa kembali isian form.";
+  }
+  if (/violates foreign key/i.test(message)) {
+    return "Data terkait tidak ditemukan. Muat ulang halaman lalu coba lagi.";
+  }
+  return message;
+}

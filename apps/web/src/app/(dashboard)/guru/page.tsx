@@ -13,8 +13,9 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
-import { supabase } from "@/lib/supabase";
+import { getFunctionErrorMessage, supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
 
 interface FormState {
@@ -83,19 +84,29 @@ export default function TeachersPage() {
   }
 
   async function save() {
+    if (!form.full_name.trim()) {
+      setMessage({ tone: "error", text: "Nama lengkap wajib diisi" });
+      return;
+    }
     setBusy(true);
     setMessage(null);
     try {
       if (editing) {
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from("profiles")
           .update({
             full_name: form.full_name.trim(),
             nip: form.nip.trim() || null,
             phone: form.phone.trim() || null,
           })
-          .eq("id", editing.id);
-        if (error) throw new Error(error.message);
+          .eq("id", editing.id)
+          .select("id");
+        if (error) throw new Error(friendlyDbError(error.message));
+        if (!updated || updated.length === 0) {
+          throw new Error(
+            "Perubahan guru tidak tersimpan. Mungkin hanya admin yang berhak."
+          );
+        }
         setMessage({ tone: "success", text: "Data guru diperbarui" });
         teachers.reload();
       } else {
@@ -116,9 +127,19 @@ export default function TeachersPage() {
           }
         );
         const payload = (data as Record<string, unknown> | null) ?? {};
-        if (error) throw new Error(String(payload.message ?? error.message));
+        if (error) {
+          throw new Error(
+            friendlyDbError(await getFunctionErrorMessage(error, data))
+          );
+        }
         if (payload.ok !== true) {
-          throw new Error(String(payload.message ?? "Gagal membuat akun"));
+          throw new Error(
+            friendlyDbError(
+              typeof payload.message === "string"
+                ? payload.message
+                : "Gagal membuat akun"
+            )
+          );
         }
         setMessage({ tone: "success", text: "Akun guru dibuat" });
         teachers.reload();
@@ -127,7 +148,7 @@ export default function TeachersPage() {
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -135,11 +156,29 @@ export default function TeachersPage() {
   }
 
   async function toggleActive(teacher: Profile) {
-    const { error } = await supabase
+    if (
+      teacher.is_active &&
+      !window.confirm(
+        `Nonaktifkan ${teacher.full_name}? Guru ini tidak akan bisa login.`
+      )
+    ) {
+      return;
+    }
+    const { data, error } = await supabase
       .from("profiles")
       .update({ is_active: !teacher.is_active })
-      .eq("id", teacher.id);
-    if (!error) teachers.reload();
+      .eq("id", teacher.id)
+      .select("id");
+    if (error) {
+      window.alert(friendlyDbError(error.message));
+      return;
+    }
+    if (!data || data.length === 0) {
+      window.alert(
+        "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri."
+      );
+    }
+    teachers.reload();
   }
 
   return (
@@ -157,6 +196,12 @@ export default function TeachersPage() {
         }
       />
 
+      {message && !modalOpen && (
+        <div className="mb-4">
+          <Notice tone={message.tone}>{message.text}</Notice>
+        </div>
+      )}
+
       <Card className="mb-4 flex items-center gap-3 py-3">
         <Search size={16} className="text-muted" />
         <input
@@ -173,11 +218,27 @@ export default function TeachersPage() {
         <Notice tone="error">Gagal memuat guru: {teachers.error}</Notice>
       ) : filtered.length === 0 ? (
         <Card>
-          <EmptyState
-            icon={<GraduationCap size={20} />}
-            title="Belum ada guru"
-            description="Tambahkan guru pertama dengan tombol di atas."
-          />
+          {search.trim() ? (
+            <div className="flex flex-col items-center gap-3 py-12 text-center">
+              <EmptyState
+                icon={<GraduationCap size={20} />}
+                title="Tidak ditemukan"
+                description={`Tidak ada guru yang cocok dengan "${search.trim()}".`}
+              />
+              <button
+                onClick={() => setSearch("")}
+                className="rounded-xl border border-line px-4 py-2 text-sm font-semibold hover:bg-slate-50"
+              >
+                Bersihkan pencarian
+              </button>
+            </div>
+          ) : (
+            <EmptyState
+              icon={<GraduationCap size={20} />}
+              title="Belum ada guru"
+              description="Tambahkan guru pertama dengan tombol di atas."
+            />
+          )}
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
@@ -267,7 +328,8 @@ export default function TeachersPage() {
               </Field>
               <Field label="Password Awal" hint="Minimal 6 karakter.">
                 <input
-                  type="text"
+                  type="password"
+                  autoComplete="new-password"
                   className={inputClass}
                   value={form.password}
                   onChange={(e) => setForm({ ...form, password: e.target.value })}

@@ -13,6 +13,7 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { Subject } from "@/lib/types";
@@ -60,16 +61,25 @@ export default function SubjectsPage() {
     try {
       if (!form.name.trim()) throw new Error("Nama mata pelajaran wajib diisi");
       const payload = { name: form.name.trim(), code: form.code.trim() || null };
-      const { error } = editing
-        ? await supabase.from("subjects").update(payload).eq("id", editing.id)
-        : await supabase.from("subjects").insert(payload);
-      if (error) throw new Error(error.message);
+      const { data: saved, error } = editing
+        ? await supabase
+            .from("subjects")
+            .update(payload)
+            .eq("id", editing.id)
+            .select("id")
+        : await supabase.from("subjects").insert(payload).select("id");
+      if (error) throw new Error(friendlyDbError(error.message));
+      if (editing && (!saved || saved.length === 0)) {
+        throw new Error(
+          "Perubahan mapel tidak tersimpan. Mungkin hanya admin yang berhak."
+        );
+      }
       subjects.reload();
       setModalOpen(false);
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -77,10 +87,28 @@ export default function SubjectsPage() {
   }
 
   async function remove(row: Subject) {
-    if (!window.confirm(`Hapus mata pelajaran ${row.name}?`)) return;
-    const { error } = await supabase.from("subjects").delete().eq("id", row.id);
-    if (error) setMessage({ tone: "error", text: error.message });
-    else subjects.reload();
+    if (
+      !window.confirm(
+        `Hapus mata pelajaran ${row.name}?\n\nPenugasan guru untuk mapel ini akan ikut terhapus, dan sesi absensi yang sudah berjalan akan terlepas dari mata pelajarannya.`
+      )
+    ) {
+      return;
+    }
+    const { data: deleted, error } = await supabase
+      .from("subjects")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (error) {
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
+    } else if (!deleted || deleted.length === 0) {
+      setMessage({
+        tone: "error",
+        text: "Mapel tidak terhapus. Mungkin hanya admin yang berhak.",
+      });
+    } else {
+      subjects.reload();
+    }
   }
 
   return (
