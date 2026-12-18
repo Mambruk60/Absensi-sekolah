@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Absensi Sekolah - Sistem Absensi Siswa dengan QR, GPS & Selfie</title>
+<meta name="description" content="APK absensi siswa (QR + GPS geofence + selfie) dan webapp manajemen sekolah: jadwal semester, sesi otomatis, kalender mengajar, laporan." />
+<style>
+  :root {
+    --primary: #2563eb;
+    --primary-dark: #1d4ed8;
+    --accent: #f59e0b;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --bg: #f8fafc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+  header {
+    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+    color: #fff;
+    padding: 72px 0 88px;
+    text-align: center;
+  }
+  .logo {
+    width: 88px; height: 88px;
+    margin: 0 auto 20px;
+    border-radius: 24px;
+    background: rgba(255,255,255,.15);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 44px;
+  }
+  header h1 { font-size: clamp(28px, 5vw, 44px); font-weight: 800; letter-spacing: -.02em; }
+  header p { margin-top: 12px; color: rgba(255,255,255,.85); max-width: 620px; margin-left: auto; margin-right: auto; }
+  .badges { margin-top: 24px; display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .badge { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .cta { margin-top: 32px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 24px; border-radius: 14px; font-weight: 700; font-size: 14px; text-decoration: none; transition: .2s; }
+  .btn-white { background: #fff; color: var(--primary); }
+  .btn-white:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .btn-ghost { border: 1.5px solid rgba(255,255,255,.5); color: #fff; }
+  .btn-ghost:hover { background: rgba(255,255,255,.12); }
+  section { padding: 64px 0; }
+  h2 { font-size: 26px; font-weight: 800; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin-top: 6px; }
+  .grid { display: grid; gap: 16px; margin-top: 32px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 24px;
+    transition: .2s;
+  }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 12px 32px rgba(15,23,42,.08); }
+  .card .ico { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 14px; background: rgba(37,99,235,.1); }
+  .card h3 { font-size: 16px; margin-bottom: 6px; }
+  .card p { font-size: 14px; color: var(--muted); }
+  .steps { display: grid; gap: 16px; margin-top: 32px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); counter-reset: step; }
+  .step { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 24px; position: relative; }
+  .step::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; top: -14px; left: 24px;
+    width: 32px; height: 32px; border-radius: 10px;
+    background: var(--primary); color: #fff; font-weight: 800;
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+  }
+  .step h3 { margin-top: 8px; font-size: 15px; }
+  .step p { font-size: 14px; color: var(--muted); }
+  code { background: #eef2ff; color: var(--primary-dark); padding: 2px 7px; border-radius: 6px; font-size: 13px; }
+  footer { border-top: 1px solid var(--line); padding: 32px 0; text-align: center; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--primary); font-weight: 600; text-decoration: none; }
+  .accent { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="logo">✅</div>
+    <h1>Absensi Sekolah</h1>
+    <p>Sistem absensi siswa sekolah: APK Android untuk siswa + webapp manajemen untuk admin &amp; guru, ditenagai Supabase.</p>
+    <div class="badges">
+      <span class="badge">📱 Flutter APK</span>
+      <span class="badge">🌐 Next.js Webapp</span>
+      <span class="badge">⚡ Supabase</span>
+      <span class="badge">🔒 Row Level Security</span>
+    </div>
+    <div class="cta">
+      <a class="btn btn-white" href="https://github.com/Mambruk60/Absensi-sekolah">Lihat di GitHub</a>
+      <a class="btn btn-ghost" href="https://github.com/Mambruk60/Absensi-sekolah#readme">Baca README</a>
+    </div>
+  </div>
+</header>
+
+<section>
+  <div class="wrap">
+    <h2>Fitur Utama</h2>
+    <p class="sub">Dibuat untuk kebutuhan nyata sekolah di lapangan.</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ico">🕐</div>
+        <h3>Absensi Harian Otomatis</h3>
+        <p>Sesi gerbang masuk &amp; pulang dibuat sendiri setiap hari sesuai jam sekolah. Admin tidak perlu membuka sesi.</p>
+      </div>
+      <div class="card">
+        <div class="ico">📷</div>
+        <h3>QR + Selfie + GPS</h3>
+        <p>Siswa scan QR, ambil selfie, dan lokasi diverifikasi di server (geofence). Fake GPS di HP tidak berpengaruh.</p>
+      </div>
+      <div class="card">
+        <div class="ico">📚</div>
+        <h3>Jadwal per Semester</h3>
+        <p>Sesi mata pelajaran otomatis dari jadwal. Pindah semester? Semester lama diarsipkan, fokus ke yang baru.</p>
+      </div>
+      <div class="card">
+        <div class="ico">🗓️</div>
+        <h3>Kalender Mengajar &amp; Libur</h3>
+        <p>Kalender bulanan berisi jadwal, sesi, dan hari libur yang bisa diedit manual.</p>
+      </div>
+      <div class="card">
+        <div class="ico">🖥️</div>
+        <h3>Kios Gerbang</h3>
+        <p>Layar QR penuh untuk gerbang sekolah dengan token yang berganti tiap 30 detik.</p>
+      </div>
+      <div class="card">
+        <div class="ico">📊</div>
+        <h3>Laporan &amp; Export</h3>
+        <p>Rekap kehadiran per siswa per bulan, filter kelas, export CSV, chart dashboard.</p>
+      </div>
+      <div class="card">
+        <div class="ico">🛡️</div>
+        <h3>Anti Titip Absen</h3>
+        <p>Satu akun satu HP (bisa di-reset admin), token QR kedaluwarsa, selfie tersimpan sebagai bukti.</p>
+      </div>
+      <div class="card">
+        <div class="ico">🧑‍🏫</div>
+        <h3>Fallback Guru Piket</h3>
+        <p>Siswa tidak bawa HP atau HP mati? Guru piket bisa menandai kehadiran manual dari webapp.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+  <div class="wrap">
+    <h2>Mulai dalam 3 Langkah</h2>
+    <p class="sub">Panduan lengkap ada di <a href="https://github.com/Mambruk60/Absensi-sekolah#readme" style="color:var(--primary)">README</a>.</p>
+    <div class="steps">
+      <div class="step">
+        <h3>Setup Supabase</h3>
+        <p>Buat project Supabase, jalankan <code>supabase/setup.sql</code> di SQL Editor, deploy 2 edge function.</p>
+      </div>
+      <div class="step">
+        <h3>Jalankan Webapp</h3>
+        <p>Isi <code>apps/web/.env.local</code>, jalankan <code>npm run dev</code>, login sebagai admin.</p>
+      </div>
+      <div class="step">
+        <h3>Pasang APK</h3>
+        <p>Build dengan <code>flutter build apk</code> lalu pasang di HP siswa. Selesai!</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    Dibuat dengan <span class="accent">♥</span> untuk sekolah Indonesia &middot;
+    <a href="https://github.com/Mambruk60/Absensi-sekolah">github.com/Mambruk60/Absensi-sekolah</a>
+  </div>
+</footer>
+
+</body>
+</html>
