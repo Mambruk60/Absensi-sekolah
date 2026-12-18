@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/school_time.dart';
 import '../../core/widgets/status_badge.dart';
+import '../auth/auth_providers.dart';
 
 final _historyProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final client = Supabase.instance.client;
-  final uid = client.auth.currentUser?.id;
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  final uid = await ref.watch(authUidProvider.future);
   if (uid == null) return [];
+  final client = Supabase.instance.client;
   final rows = await client
       .from('attendance_records')
       .select(
@@ -27,7 +28,6 @@ class HistoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final history = ref.watch(_historyProvider);
-    final dateFormat = DateFormat('EEE, d MMM yyyy • HH:mm', 'id_ID');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Riwayat Absensi')),
@@ -54,8 +54,7 @@ class HistoryScreen extends ConsumerWidget {
                         const {};
                 final status = row['status'] as String? ?? 'alfa';
                 final checkedAt =
-                    DateTime.tryParse(row['checked_at'] as String? ?? '')
-                        ?.toLocal();
+                    DateTime.tryParse(row['checked_at'] as String? ?? '');
                 final color = AppColors.status(status);
 
                 return Card(
@@ -82,7 +81,10 @@ class HistoryScreen extends ConsumerWidget {
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     subtitle: Text(
-                      checkedAt == null ? '-' : dateFormat.format(checkedAt),
+                      checkedAt == null
+                          ? '-'
+                          : SchoolTime.format(
+                              checkedAt, 'EEE, d MMM yyyy • HH:mm'),
                       style: const TextStyle(
                           color: AppColors.textSecondary, fontSize: 12),
                     ),

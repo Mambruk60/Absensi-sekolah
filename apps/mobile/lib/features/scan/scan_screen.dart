@@ -10,8 +10,13 @@ class ScanScreen extends StatefulWidget {
 }
 
 class _ScanScreenState extends State<ScanScreen> {
-  final _controller = MobileScannerController();
+  final _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+  );
   bool _handled = false;
+  String? _invalidMessage;
+
+  static final _tokenPattern = RegExp(r'^[A-Za-z0-9-]{8,80}$');
 
   @override
   void dispose() {
@@ -24,6 +29,13 @@ class _ScanScreenState extends State<ScanScreen> {
     final raw =
         capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue;
     if (raw == null || raw.isEmpty) return;
+    if (!_tokenPattern.hasMatch(raw)) {
+      // Bukan QR absensi: beri tahu dan tetap scan (jangan berhenti).
+      if (mounted) {
+        setState(() => _invalidMessage = 'QR ini bukan QR absensi. Coba lagi.');
+      }
+      return;
+    }
     _handled = true;
     _controller.stop();
     context.pushReplacement('/selfie', extra: raw);
@@ -75,6 +87,25 @@ class _ScanScreenState extends State<ScanScreen> {
               ),
             ),
           ),
+          if (_invalidMessage != null)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: 96,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _invalidMessage!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           const Positioned(
             left: 0,
             right: 0,

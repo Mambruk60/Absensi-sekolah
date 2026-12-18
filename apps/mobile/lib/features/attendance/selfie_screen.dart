@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -25,6 +26,12 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
   XFile? _photo;
   bool _submitting = false;
   String? _error;
+  String? _errorCode;
+
+  /// Token sudah tidak bisa dipakai ulang (kedaluwarsa/tidak dikenal):
+  /// pengguna wajib scan QR baru, bukan mengirim token yang sama.
+  bool get _tokenDead =>
+      _errorCode == 'QR_EXPIRED' || _errorCode == 'QR_INVALID';
 
   Future<void> _takePhoto() async {
     try {
@@ -35,13 +42,20 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
         maxWidth: 720,
       );
       if (file != null) {
+        if (!mounted) return;
         setState(() {
           _photo = file;
           _error = null;
+          _errorCode = null;
         });
       }
     } catch (_) {
-      setState(() => _error = 'Kamera tidak tersedia. Periksa izin kamera.');
+      if (mounted) {
+        setState(() {
+          _error = 'Kamera tidak tersedia. Periksa izin kamera.';
+          _errorCode = null;
+        });
+      }
     }
   }
 
@@ -61,18 +75,26 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
       throw const _AbsenError(
           'Izin lokasi diblokir permanen. Buka pengaturan aplikasi.');
     }
-    return Geolocator.getCurrentPosition(
-      locationSettings:
-          const LocationSettings(accuracy: LocationAccuracy.high),
-    );
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+    } on TimeoutException {
+      throw const _AbsenError(
+          'Sinyal GPS lemah. Pindah ke area terbuka lalu coba lagi.');
+    }
   }
 
   Future<void> _submit() async {
     final photo = _photo;
-    if (photo == null) return;
+    if (photo == null || _tokenDead) return;
     setState(() {
       _submitting = true;
       _error = null;
+      _errorCode = null;
     });
     try {
       final position = await _getPosition();
@@ -92,37 +114,64 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
       );
       final data = (res.data as Map?)?.cast<String, dynamic>() ?? {};
       if (data['ok'] != true) {
-        throw _AbsenError(data['message'] as String? ?? 'Gagal absen');
+        throw _AbsenError(
+          data['message'] as String? ?? 'Gagal absen',
+          code: data['error'] as String?,
+        );
       }
       if (mounted) context.pushReplacement('/sukses', extra: data);
     } on _AbsenError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _errorCode = e.code;
+        });
+      }
     } on FunctionException catch (e) {
-      if (mounted) setState(() => _error = _functionErrorMessage(e));
+      if (mounted) {
+        final parsed = _parseFunctionError(e);
+        setState(() {
+          _error = parsed.message;
+          _errorCode = parsed.code;
+        });
+      }
     } catch (_) {
       if (mounted) {
-        setState(
-            () => _error = 'Terjadi kesalahan. Periksa koneksi internet.');
+        setState(() {
+          _error = 'Terjadi kesalahan. Periksa koneksi internet.';
+          _errorCode = null;
+        });
       }
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
   }
 
-  String _functionErrorMessage(FunctionException e) {
+  ({String? code, String message}) _parseFunctionError(FunctionException e) {
+    // Status 0 = gagal jaringan (bukan respons HTTP dari server).
+    if (e.status == 0) {
+      return (
+        code: 'NETWORK',
+        message: 'Tidak ada koneksi internet. Periksa jaringan lalu coba lagi.',
+      );
+    }
     final details = e.details;
     try {
-      final map = details is Map
+      final Object? decoded = details is Map
           ? details
           : details is String && details.isNotEmpty
               ? jsonDecode(details)
               : null;
-      final message = (map as Map?)?['message'];
-      if (message is String && message.isNotEmpty) return message;
+      final map = decoded is Map ? decoded : null;
+      final message = map?['message'];
+      final code = map?['error'];
+      if (message is String && message.isNotEmpty) {
+        return (code: code is String ? code : null, message: message);
+      }
     } catch (_) {
       // abaikan, pakai pesan default
     }
-    return 'Gagal absen (kode ${e.status}).';
+    return (code: null, message: 'Gagal absen (kode ${e.status}).');
   }
 
   @override
@@ -204,7 +253,7 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
                 )
               else ...[
                 FilledButton.icon(
-                  onPressed: _submitting ? null : _submit,
+                  onPressed: (_submitting || _tokenDead) ? null : _submit,
                   icon: _submitting
                       ? const SizedBox(
                           width: 20,
@@ -221,6 +270,16 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
                   icon: const Icon(Icons.refresh),
                   label: const Text('Ulangi Foto'),
                 ),
+                if (_tokenDead) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: _submitting
+                        ? null
+                        : () => context.pushReplacement('/scan'),
+                    icon: const Icon(Icons.qr_code_scanner),
+                    label: const Text('Scan Ulang QR'),
+                  ),
+                ],
               ],
             ],
           ),
@@ -231,6 +290,7 @@ class _SelfieScreenState extends ConsumerState<SelfieScreen> {
 }
 
 class _AbsenError implements Exception {
-  const _AbsenError(this.message);
+  const _AbsenError(this.message, {this.code});
   final String message;
+  final String? code;
 }

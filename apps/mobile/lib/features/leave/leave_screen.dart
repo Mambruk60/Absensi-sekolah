@@ -9,10 +9,10 @@ import '../../core/widgets/status_badge.dart';
 import '../auth/auth_providers.dart';
 
 final _myLeavesProvider =
-    FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final client = Supabase.instance.client;
-  final uid = client.auth.currentUser?.id;
+    FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
+  final uid = await ref.watch(authUidProvider.future);
   if (uid == null) return [];
+  final client = Supabase.instance.client;
   final rows = await client
       .from('leave_requests')
       .select(
@@ -52,13 +52,20 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
       lastDate: now.add(const Duration(days: 60)),
       initialDateRange: _range,
     );
-    if (picked != null) setState(() => _range = picked);
+    if (picked != null && mounted) setState(() => _range = picked);
   }
 
   Future<void> _pickAttachment() async {
-    final file =
-        await _picker.pickImage(source: ImageSource.gallery, imageQuality: 60);
-    if (file != null) setState(() => _attachment = file);
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 60,
+        maxWidth: 1280,
+      );
+      if (file != null && mounted) setState(() => _attachment = file);
+    } catch (_) {
+      if (mounted) _toast('Gagal membuka galeri. Coba lagi.');
+    }
   }
 
   Future<void> _submit() async {
@@ -68,6 +75,7 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
       return;
     }
     setState(() => _submitting = true);
+    String? uploadedPath;
     try {
       final client = Supabase.instance.client;
       final uid = client.auth.currentUser!.id;
@@ -80,18 +88,21 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
       if (attachment != null) {
         final bytes = await attachment.readAsBytes();
         final ext = attachment.name.split('.').last.toLowerCase();
-        final contentType = switch (ext) {
-          'png' => 'image/png',
-          'webp' => 'image/webp',
-          _ => 'image/jpeg',
+        final (suffix, contentType) = switch (ext) {
+          'jpg' || 'jpeg' => ('jpg', 'image/jpeg'),
+          'png' => ('png', 'image/png'),
+          'webp' => ('webp', 'image/webp'),
+          _ => throw const _LeaveError(
+              'Format lampiran tidak didukung. Gunakan JPG/PNG.')
         };
         final path =
-            '$schoolId/$uid/${DateTime.now().millisecondsSinceEpoch}.$ext';
+            '$schoolId/$uid/${DateTime.now().millisecondsSinceEpoch}.$suffix';
         await client.storage
             .from('leave-attachments')
             .uploadBinary(path, bytes,
                 fileOptions: FileOptions(contentType: contentType));
         attachmentPath = path;
+        uploadedPath = path;
       }
 
       await client.from('leave_requests').insert({
@@ -113,7 +124,19 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
       ref.invalidate(_myLeavesProvider);
       _toast('Pengajuan terkirim, menunggu persetujuan');
     } catch (e) {
-      _toast('Gagal mengirim: $e');
+      // Jangan tinggalkan lampiran yatim di storage.
+      if (uploadedPath != null) {
+        try {
+          await Supabase.instance.client.storage
+              .from('leave-attachments')
+              .remove([uploadedPath]);
+        } catch (_) {
+          // abaikan kegagalan bersih-bersih
+        }
+      }
+      _toast(e is _LeaveError
+          ? e.message
+          : 'Gagal mengirim pengajuan. Periksa koneksi lalu coba lagi.');
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -274,4 +297,9 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
     if (start == end) return format.format(start);
     return '${format.format(start)} - ${format.format(end)}';
   }
+}
+
+class _LeaveError implements Exception {
+  const _LeaveError(this.message);
+  final String message;
 }

@@ -1,37 +1,52 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/utils/school_time.dart';
 import '../auth/auth_providers.dart';
 
 /// Jadwal hari ini: sesi gerbang + sesi mapel untuk kelas siswa.
 final _todaySessionsProvider =
     FutureProvider.autoDispose<List<Map<String, dynamic>>>((ref) async {
-  final client = Supabase.instance.client;
-  final uid = client.auth.currentUser?.id;
+  final uid = await ref.watch(authUidProvider.future);
   if (uid == null) return [];
+  final client = Supabase.instance.client;
 
   final members =
       await client.from('class_members').select('class_id').eq('student_id', uid);
   final classIds =
       (members as List).map((m) => m['class_id'] as String).toList();
 
-  final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-  final base = client
+  final today = SchoolTime.todayKey();
+
+  // Dua query kanonis (tanpa filter .or() rakitan manual), lalu gabung.
+  final gateRows = await client
       .from('attendance_sessions')
       .select('id, label, type, direction, starts_at, ends_at')
-      .eq('session_date', today);
+      .eq('session_date', today)
+      .eq('type', 'gerbang')
+      .order('starts_at');
 
-  final rows = classIds.isEmpty
-      ? await base.eq('type', 'gerbang').order('starts_at')
-      : await base
-          .or('type.eq.gerbang,class_id.in.(${classIds.join(',')})')
-          .order('starts_at');
+  final all = <Map<String, dynamic>>[
+    ...(gateRows as List).cast<Map<String, dynamic>>(),
+  ];
 
-  return (rows as List).cast<Map<String, dynamic>>();
+  if (classIds.isNotEmpty) {
+    final classRows = await client
+        .from('attendance_sessions')
+        .select('id, label, type, direction, starts_at, ends_at')
+        .eq('session_date', today)
+        .eq('type', 'mapel')
+        .inFilter('class_id', classIds)
+        .order('starts_at');
+    all.addAll((classRows as List).cast<Map<String, dynamic>>());
+  }
+
+  all.sort((a, b) =>
+      (a['starts_at'] as String? ?? '').compareTo(b['starts_at'] as String? ?? ''));
+  return all;
 });
 
 class HomeScreen extends ConsumerWidget {
@@ -178,9 +193,8 @@ class _SessionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isGate = row['type'] == 'gerbang';
-    final starts = DateTime.tryParse(row['starts_at'] as String? ?? '')?.toLocal();
-    final ends = DateTime.tryParse(row['ends_at'] as String? ?? '')?.toLocal();
-    final timeFmt = DateFormat('HH:mm');
+    final starts = DateTime.tryParse(row['starts_at'] as String? ?? '');
+    final ends = DateTime.tryParse(row['ends_at'] as String? ?? '');
     final color = isGate ? AppColors.primary : AppColors.sakit;
 
     return Card(
@@ -202,7 +216,7 @@ class _SessionTile extends StatelessWidget {
         subtitle: Text(
           starts == null || ends == null
               ? '-'
-              : '${timeFmt.format(starts)} - ${timeFmt.format(ends)}',
+              : '${SchoolTime.timeOf(starts)} - ${SchoolTime.timeOf(ends)}',
           style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
         ),
         trailing: Container(

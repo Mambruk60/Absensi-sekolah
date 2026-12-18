@@ -15,10 +15,16 @@ Future<void> main() async {
     return;
   }
 
-  await Supabase.initialize(
-    url: AppConfig.supabaseUrl,
-    publishableKey: AppConfig.supabaseAnonKey,
-  );
+  try {
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabaseAnonKey,
+    );
+  } catch (_) {
+    // URL/key tidak valid: tampilkan layar konfigurasi, jangan layar kosong.
+    runApp(const _MissingConfigApp());
+    return;
+  }
 
   runApp(const ProviderScope(child: AbsensiApp()));
 }

@@ -11,9 +11,14 @@ class SuccessScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final status = result['status'] as String? ?? 'hadir';
+    final status = result['status'] as String? ?? '';
     final label = result['session_label'] as String? ?? 'Absensi';
     final color = AppColors.status(status);
+    final statusLabel = switch (status) {
+      'terlambat' => 'Terlambat',
+      'hadir' => 'Hadir',
+      _ => 'Tercatat',
+    };
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
@@ -50,7 +55,7 @@ class SuccessScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                '${status == 'terlambat' ? 'Terlambat' : 'Hadir'} • $label',
+                '$statusLabel • $label',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium
                     ?.copyWith(color: AppColors.textSecondary),

@@ -20,6 +20,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       final onLogin = state.matchedLocation == '/login';
       if (!loggedIn) return onLogin ? null : '/login';
       if (onLogin) return '/';
+      // Rute sensitif wajib membawa data dari alur normal.
+      if (state.matchedLocation == '/selfie') {
+        final token = state.extra;
+        if (token is! String || token.isEmpty) return '/scan';
+      }
+      if (state.matchedLocation == '/sukses' && state.extra is! Map) {
+        return '/';
+      }
       return null;
     },
     routes: [

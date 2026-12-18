@@ -6,6 +6,13 @@ abstract final class AppConfig {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
-  static bool get isConfigured =>
-      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+  static bool get isConfigured {
+    if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) return false;
+    if (supabaseUrl.contains('<')) return false; // placeholder README
+    final uri = Uri.tryParse(supabaseUrl);
+    return uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.contains('.') &&
+        !uri.host.contains('<');
+  }
 }
