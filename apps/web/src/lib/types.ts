@@ -55,6 +55,9 @@ export interface AttendanceSession {
   class_id: string | null;
   subject_id: string | null;
   teacher_id: string | null;
+  semester_id?: string | null;
+  schedule_id?: string | null;
+  direction?: "masuk" | "pulang" | null;
   session_date: string;
   starts_at: string;
   ends_at: string;

@@ -7,6 +7,8 @@ import {
   Clock4,
   Maximize2,
   Minimize2,
+  Play,
+  Plus,
   RefreshCw,
   Square,
   UserPlus,
@@ -18,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 
 import { Card, ConfirmDialog, Notice, Spinner, StatusBadge } from "@/components/ui";
-import { fmtDate, fmtTime } from "@/lib/format";
+import { fmtDate, fmtTime, jakartaWallTimeToDate } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { AttendanceSession } from "@/lib/types";
@@ -40,6 +42,27 @@ interface MemberRow {
 
 const TOKEN_ROTATE_MS = 30_000;
 
+type SessionWithSchedule = AttendanceSession & {
+  schedules?: { start_time: string; end_time: string } | null;
+};
+
+/** Instan mulai terjadwal dari jadwal pelajaran (dalam TZ sekolah). */
+function scheduledStartMsOf(s: SessionWithSchedule): number {
+  if (s.schedule_id && s.schedules?.start_time) {
+    return jakartaWallTimeToDate(
+      `${s.session_date}T${s.schedules.start_time.slice(0, 5)}`
+    ).getTime();
+  }
+  return Date.parse(s.starts_at);
+}
+
+/** Sesi mapel terjadwal dianggap "sudah dimulai" bila guru menekan Mulai
+ *  (starts_at bergeser dari jadwal). Sesi manual tidak mengenal status ini. */
+function isSessionStarted(s: SessionWithSchedule): boolean {
+  if (!s.schedule_id) return false;
+  return Date.parse(s.starts_at) !== scheduledStartMsOf(s);
+}
+
 export default function SessionDetailPage() {
   const params = useParams<{ id: string }>();
   const sessionId = params.id;
@@ -59,6 +82,7 @@ export default function SessionDetailPage() {
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [closePlan, setClosePlan] = useState<{ missing: number; total: number } | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const [studentTotal, setStudentTotal] = useState<number | null>(null);
 
   const studentList = useAsync(async () => {
@@ -109,13 +133,14 @@ export default function SessionDetailPage() {
   const session = useAsync(async () => {
     const { data, error } = await supabase
       .from("attendance_sessions")
-      .select("*, classes(name), subjects(name)")
+      .select("*, classes(name), subjects(name), schedules(start_time, end_time)")
       .eq("id", sessionId)
       .single();
     if (error) throw new Error(error.message);
     return data as AttendanceSession & {
       classes?: { name: string } | null;
       subjects?: { name: string } | null;
+      schedules?: { start_time: string; end_time: string } | null;
     };
   }, [sessionId]);
 
@@ -151,6 +176,11 @@ export default function SessionDetailPage() {
       now < new Date(current.starts_at).getTime() ||
       now > new Date(current.ends_at).getTime()
     ) {
+      return;
+    }
+    // Sesi terjadwal: QR baru berputar setelah guru menekan Mulai Sesi.
+    if (isSessionStarted(current as SessionWithSchedule) === false &&
+        (current as SessionWithSchedule).schedule_id) {
       return;
     }
     const next = `${sessionId.replaceAll("-", "").slice(0, 8)}-${crypto.randomUUID()}`;
@@ -192,6 +222,72 @@ export default function SessionDetailPage() {
     () => new Set((records.data ?? []).map((r) => r.student_id)),
     [records.data]
   );
+
+  async function startSession() {
+    const row = session.data as SessionWithSchedule | undefined;
+    if (!row || actionBusy) return;
+    const now = new Date();
+    const scheduledMs = scheduledStartMsOf(row);
+    if (now.getTime() < scheduledMs - 15 * 60_000) {
+      setCloseError(
+        "Sesi belum bisa dimulai. Paling cepat 15 menit sebelum jadwal."
+      );
+      return;
+    }
+    // Geser jendela: mulai = sekarang, selesai diperpanjang sebesar
+    // keterlambatan agar durasi pelajaran utuh.
+    const delayMs = Math.max(0, now.getTime() - scheduledMs);
+    const newEnds = new Date(Date.parse(row.ends_at) + delayMs);
+    setActionBusy(true);
+    setCloseError(null);
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .update({
+        starts_at: now.toISOString(),
+        ends_at: newEnds.toISOString(),
+      })
+      .eq("id", row.id)
+      .eq("is_active", true)
+      .select("id");
+    setActionBusy(false);
+    if (error) {
+      setCloseError(error.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setCloseError(
+        "Sesi tidak bisa dimulai. Hanya guru pengampu atau admin yang berhak."
+      );
+      return;
+    }
+    session.reload();
+  }
+
+  async function extendSession() {
+    const row = session.data;
+    if (!row || actionBusy) return;
+    const newEnds = new Date(Date.parse(row.ends_at) + 10 * 60_000);
+    setActionBusy(true);
+    setCloseError(null);
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .update({ ends_at: newEnds.toISOString() })
+      .eq("id", row.id)
+      .eq("is_active", true)
+      .select("id");
+    setActionBusy(false);
+    if (error) {
+      setCloseError(error.message);
+      return;
+    }
+    if (!data || data.length === 0) {
+      setCloseError(
+        "Sesi tidak bisa diperpanjang. Hanya guru pengampu atau admin yang berhak."
+      );
+      return;
+    }
+    session.reload();
+  }
 
   async function prepareClose() {
     const row = session.data;
@@ -377,6 +473,17 @@ export default function SessionDetailPage() {
       s.full_name.toLowerCase().includes(manualQuery.trim().toLowerCase()) ||
       (s.nis ?? "").toLowerCase().includes(manualQuery.trim().toLowerCase())
   );
+  const rowWithSchedule = row as SessionWithSchedule;
+  const scheduledStartMs = scheduledStartMsOf(rowWithSchedule);
+  const sessionStarted = isSessionStarted(rowWithSchedule);
+  const needsStart =
+    row.is_active &&
+    row.type === "mapel" &&
+    !!row.schedule_id &&
+    !sessionStarted;
+  const nowMs = Date.now();
+  const canStart = nowMs >= scheduledStartMs - 15 * 60_000;
+  const windowEnded = nowMs > Date.parse(row.ends_at);
 
   return (
     <div className="space-y-5">
@@ -392,10 +499,16 @@ export default function SessionDetailPage() {
           <p className="mt-1 text-sm text-muted">
             {fmtDate(row.session_date)} • {fmtTime(row.starts_at)} -{" "}
             {fmtTime(row.ends_at)} •{" "}
-            {row.is_active ? (
-              <span className="font-semibold text-emerald-700">Sesi aktif</span>
-            ) : (
+            {!row.is_active ? (
               <span className="font-semibold text-muted">Sesi ditutup</span>
+            ) : needsStart ? (
+              <span className="font-semibold text-amber-700">
+                Terjadwal • mulai {fmtTime(row.starts_at)}
+              </span>
+            ) : windowEnded ? (
+              <span className="font-semibold text-muted">Jendela berakhir</span>
+            ) : (
+              <span className="font-semibold text-emerald-700">Berlangsung</span>
             )}
           </p>
         </div>
@@ -409,6 +522,15 @@ export default function SessionDetailPage() {
           >
             <RefreshCw size={15} /> Refresh
           </button>
+          {row.type === "mapel" && row.is_active && sessionStarted && (
+            <button
+              onClick={() => void extendSession()}
+              disabled={actionBusy}
+              className="flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50 disabled:opacity-60"
+            >
+              <Plus size={15} /> {actionBusy ? "Memproses..." : "+10 menit"}
+            </button>
+          )}
           {row.is_active && (
             <button
               onClick={() => void prepareClose()}
@@ -439,6 +561,34 @@ export default function SessionDetailPage() {
                 QR tidak lagi ditampilkan. Buka sesi baru untuk absensi
                 berikutnya.
               </p>
+            </div>
+          ) : needsStart ? (
+            <div className="py-8">
+              <p className="font-bold">Sesi belum dimulai</p>
+              <p className="mx-auto mt-1 max-w-xs text-xs text-muted">
+                Terjadwal pukul {fmtTime(row.starts_at)}. Tekan Mulai Sesi
+                saat pelajaran benar-benar dimulai — jendela absen akan
+                bergeser ke waktu aktual dengan durasi yang sama.
+              </p>
+              <button
+                onClick={() => void startSession()}
+                disabled={!canStart || actionBusy}
+                className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+              >
+                <Play size={16} />{" "}
+                {actionBusy
+                  ? "Memulai..."
+                  : canStart
+                    ? "Mulai Sesi"
+                    : "Belum waktunya mulai"}
+              </button>
+              {!canStart && (
+                <p className="mt-2 text-xs text-muted">
+                  Bisa dimulai pukul{" "}
+                  {fmtTime(new Date(scheduledStartMs - 15 * 60_000).toISOString())}{" "}
+                  (15 menit sebelum jadwal).
+                </p>
+              )}
             </div>
           ) : (
             <>
