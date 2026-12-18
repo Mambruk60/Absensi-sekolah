@@ -3,6 +3,8 @@ name: Publish Webapp Package
 on:
   push:
     branches: [main]
+    tags:
+      - "v*"
     paths:
       - "apps/web/**"
       - ".github/workflows/publish-container.yml"
