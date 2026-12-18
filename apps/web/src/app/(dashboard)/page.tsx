@@ -1,11 +1,11 @@
 "use client";
 
 import {
+  ArrowRight,
   CalendarCheck2,
   Clock4,
   FileText,
   QrCode,
-  UserCheck,
   Users,
   UserX,
 } from "lucide-react";
@@ -13,8 +13,9 @@ import Link from "next/link";
 import { useMemo } from "react";
 
 import { AttendanceDonut, ClassBars, TrendArea } from "@/components/charts";
-import { Card, PageHeader, Spinner, StatCard } from "@/components/ui";
+import { Card, ErrorNotice, PageHeader, Spinner } from "@/components/ui";
 import {
+  fmtTime,
   jakartaAddDaysKey,
   jakartaDateKey,
   jakartaFullDayLabel,
@@ -25,7 +26,18 @@ import { supabase } from "@/lib/supabase";
 
 type Status = "hadir" | "terlambat" | "izin" | "sakit" | "alfa";
 
+interface DashSession {
+  label: string;
+  type: string;
+  starts_at: string;
+  ends_at: string;
+}
+
 interface DashData {
+  schoolName: string;
+  pendingLeaves: number;
+  currentSession: DashSession | null;
+  nextSession: DashSession | null;
   totalStudents: number;
   today: Record<Status, number>;
   trend: { date: string; hadir: number; terlambat: number; alfa: number }[];
@@ -54,7 +66,28 @@ async function loadDashboard(): Promise<DashData> {
     .eq("is_active", true);
   if (countError) throw new Error(countError.message);
 
-  type SessionRow = { id: string; session_date: string };
+  const { data: schoolRow, error: schoolError } = await supabase
+    .from("schools")
+    .select("name")
+    .limit(1)
+    .maybeSingle();
+  if (schoolError) throw new Error(schoolError.message);
+
+  const { count: pendingLeaves, error: pendingError } = await supabase
+    .from("leave_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
+  if (pendingError) throw new Error(pendingError.message);
+
+  type SessionRow = {
+    id: string;
+    session_date: string;
+    label: string;
+    type: string;
+    starts_at: string;
+    ends_at: string;
+    is_active: boolean;
+  };
   type ClassRowT = { id: string; name: string };
   type MemberRow = { class_id: string; student_id: string };
 
@@ -62,7 +95,7 @@ async function loadDashboard(): Promise<DashData> {
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await supabase
       .from("attendance_sessions")
-      .select("id, session_date")
+      .select("id, session_date, label, type, starts_at, ends_at, is_active")
       .gte("session_date", start)
       .range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
@@ -178,11 +211,36 @@ async function loadDashboard(): Promise<DashData> {
     };
   });
 
-  return { totalStudents: totalStudents ?? 0, today: todayCounts, trend, perClass };
+  const nowMs = Date.now();
+  const todaySessions = sessions.filter((s) => s.session_date === today);
+  const currentSession =
+    todaySessions.find(
+      (s) =>
+        s.is_active &&
+        Date.parse(s.starts_at) <= nowMs &&
+        Date.parse(s.ends_at) >= nowMs
+    ) ?? null;
+  const nextSession =
+    currentSession ??
+    (todaySessions
+      .filter((s) => s.is_active && Date.parse(s.starts_at) > nowMs)
+      .sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0] ??
+      null);
+
+  return {
+    schoolName: (schoolRow?.name as string | undefined) ?? "Sekolah",
+    pendingLeaves: pendingLeaves ?? 0,
+    currentSession,
+    nextSession,
+    totalStudents: totalStudents ?? 0,
+    today: todayCounts,
+    trend,
+    perClass,
+  };
 }
 
 export default function DashboardPage() {
-  const { data, loading, error } = useAsync(loadDashboard);
+  const { data, loading, error, reload } = useAsync(loadDashboard);
 
   const donutData = useMemo(() => {
     if (!data) return [];
@@ -196,6 +254,12 @@ export default function DashboardPage() {
   }, [data]);
 
   const todayLabel = jakartaFullDayLabel();
+  const attendedToday = data ? data.today.hadir + data.today.terlambat : 0;
+  const attendedPercent =
+    data && data.totalStudents > 0
+      ? Math.round((attendedToday / data.totalStudents) * 100)
+      : 0;
+  const heroSession = data?.currentSession ?? data?.nextSession ?? null;
 
   return (
     <div>
@@ -223,44 +287,65 @@ export default function DashboardPage() {
       {loading ? (
         <Spinner />
       ) : error ? (
-        <Card>
-          <p className="text-sm text-alfa">Gagal memuat dashboard: {error}</p>
-        </Card>
+        <ErrorNotice
+          message={`Gagal memuat dashboard: ${error}`}
+          onRetry={reload}
+        />
       ) : (
         data && (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-              <StatCard
-                label="Total Siswa"
-                value={data.totalStudents}
-                icon={<Users size={20} />}
-                tone="primary"
-              />
-              <StatCard
-                label="Hadir Hari Ini"
-                value={data.today.hadir}
-                icon={<UserCheck size={20} />}
-                tone="hadir"
-              />
-              <StatCard
-                label="Terlambat"
-                value={data.today.terlambat}
-                icon={<Clock4 size={20} />}
-                tone="terlambat"
-              />
-              <StatCard
-                label="Izin / Sakit"
-                value={data.today.izin + data.today.sakit}
-                icon={<FileText size={20} />}
-                tone="izin"
-              />
-              <StatCard
-                label="Alfa"
-                value={data.today.alfa}
-                icon={<UserX size={20} />}
-                tone="alfa"
-              />
-            </div>
+            <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-primary to-primary-dark p-6 text-white sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-5">
+                <div className="min-w-0 max-w-xl">
+                  <p className="text-sm font-semibold text-white/85">
+                    {data.schoolName} • {data.totalStudents} siswa aktif
+                  </p>
+                  <h2 className="mt-2 text-xl font-extrabold sm:text-2xl">
+                    {data.currentSession
+                      ? `Sesi berjalan: ${data.currentSession.label}`
+                      : data.nextSession
+                        ? `Sesi berikutnya: ${data.nextSession.label}`
+                        : "Tidak ada sesi hari ini"}
+                  </h2>
+                  <p className="mt-1 text-sm text-white/90">
+                    {heroSession
+                      ? `${fmtTime(heroSession.starts_at)}–${fmtTime(heroSession.ends_at)} • `
+                      : ""}
+                    {attendedToday} dari {data.totalStudents} siswa hadir hari
+                    ini
+                  </p>
+                  <div
+                    className="mt-4 h-2 w-full max-w-md overflow-hidden rounded-full bg-white/25"
+                    role="progressbar"
+                    aria-valuenow={attendedPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Persentase kehadiran hari ini"
+                  >
+                    <div
+                      className="h-full rounded-full bg-white transition-all duration-500"
+                      style={{ width: `${attendedPercent}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                  <span className="flex items-baseline gap-1">
+                    <span className="text-4xl font-extrabold tabular-nums">
+                      {attendedPercent}%
+                    </span>
+                    <span className="text-sm font-semibold text-white/85">
+                      hadir hari ini
+                    </span>
+                  </span>
+                  <Link
+                    href="/sesi"
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-bold text-primary transition hover:opacity-90"
+                  >
+                    Lihat sesi <ArrowRight size={15} />
+                  </Link>
+                </div>
+              </div>
+            </section>
 
             <div className="grid gap-5 lg:grid-cols-2">
               <Card>
@@ -284,15 +369,65 @@ export default function DashboardPage() {
               </Card>
             </div>
 
-            <Card>
-              <div className="mb-3 flex items-center gap-2">
-                <Users size={16} className="text-primary" />
-                <h2 className="text-sm font-bold">Kehadiran per Kelas (Hari Ini)</h2>
-              </div>
-              <div className="h-64">
-                <ClassBars data={data.perClass} />
-              </div>
-            </Card>
+            <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+              <Card>
+                <div className="mb-3 flex items-center gap-2">
+                  <Users size={16} className="text-primary" />
+                  <h2 className="text-sm font-bold">Kehadiran per Kelas (Hari Ini)</h2>
+                </div>
+                <div className="h-64">
+                  <ClassBars data={data.perClass} />
+                </div>
+              </Card>
+
+              <Card>
+                <h2 className="text-sm font-bold">Perlu Perhatian</h2>
+                <div className="mt-4 space-y-1">
+                  {[
+                    {
+                      label: "Alfa hari ini",
+                      value: data.today.alfa,
+                      href: "/laporan",
+                      icon: <UserX size={16} />,
+                      tone: "bg-red-500/10 text-red-700",
+                    },
+                    {
+                      label: "Izin menunggu keputusan",
+                      value: data.pendingLeaves,
+                      href: "/izin",
+                      icon: <FileText size={16} />,
+                      tone: "bg-amber-500/10 text-amber-700",
+                    },
+                    {
+                      label: "Terlambat hari ini",
+                      value: data.today.terlambat,
+                      href: "/laporan",
+                      icon: <Clock4 size={16} />,
+                      tone: "bg-amber-500/10 text-amber-700",
+                    },
+                  ].map((item) => (
+                    <Link
+                      key={item.label}
+                      href={item.href}
+                      className="flex min-h-[44px] items-center gap-3 rounded-xl px-2 py-2 transition hover:bg-slate-50"
+                    >
+                      <span
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${item.tone}`}
+                      >
+                        {item.icon}
+                      </span>
+                      <span className="min-w-0 flex-1 text-sm font-medium">
+                        {item.label}
+                      </span>
+                      <span className="text-base font-extrabold tabular-nums">
+                        {item.value}
+                      </span>
+                      <ArrowRight size={15} className="shrink-0 text-muted" />
+                    </Link>
+                  ))}
+                </div>
+              </Card>
+            </div>
           </div>
         )
       )}

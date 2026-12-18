@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "@/lib/auth";
 import { roleLabel } from "@/lib/format";
+import { supabase } from "@/lib/supabase";
 
 const NAV_GROUPS = [
   {
@@ -53,16 +54,24 @@ const NAV_GROUPS = [
   },
 ];
 
-function Brand({ onClose }: { onClose?: () => void }) {
+function Brand({
+  onClose,
+  subtitle = "Panel Manajemen",
+}: {
+  onClose?: () => void;
+  subtitle?: string;
+}) {
   return (
     <div className="flex items-center justify-between px-5 py-5">
       <div className="flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary-dark text-white">
           <CalendarCheck2 size={20} />
         </div>
-        <div>
-          <p className="text-sm font-extrabold leading-tight">Absensi Sekolah</p>
-          <p className="text-[11px] text-muted">Panel Manajemen</p>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-extrabold leading-tight">
+            Absensi Sekolah
+          </p>
+          <p className="truncate text-[11px] text-muted">{subtitle}</p>
         </div>
       </div>
       {onClose && (
@@ -84,6 +93,22 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
   const { profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [schoolName, setSchoolName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    supabase
+      .from("schools")
+      .select("name")
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data?.name) setSchoolName(data.name as string);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -164,7 +189,7 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
         id="app-sidebar"
         className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-white lg:flex"
       >
-        <Brand />
+        <Brand subtitle={schoolName ?? undefined} />
         {nav}
         {identity}
       </aside>
@@ -182,7 +207,7 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
             aria-label="Menu navigasi"
             className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white shadow-xl"
           >
-            <Brand onClose={() => setOpen(false)} />
+            <Brand onClose={() => setOpen(false)} subtitle={schoolName ?? undefined} />
             {nav}
             {identity}
           </aside>
