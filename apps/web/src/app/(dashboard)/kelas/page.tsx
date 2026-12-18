@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -113,7 +114,7 @@ export default function ClassesPage() {
       }
       setMessage({ tone: "success", text: editing ? "Kelas diperbarui" : "Kelas dibuat" });
       classes.reload();
-      if (!editing) setModalOpen(false);
+      setModalOpen(false);
     } catch (e) {
       setMessage({
         tone: "error",
@@ -168,7 +169,10 @@ export default function ClassesPage() {
       {classes.loading ? (
         <Spinner />
       ) : classes.error ? (
-        <Notice tone="error">Gagal memuat kelas: {classes.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat kelas: ${classes.error}`}
+          onRetry={classes.reload}
+        />
       ) : (classes.data ?? []).length === 0 ? (
         <Card>
           <EmptyState

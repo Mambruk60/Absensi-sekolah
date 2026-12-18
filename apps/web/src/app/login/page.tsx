@@ -31,7 +31,16 @@ export default function LoginPage() {
       password,
     });
     if (authError) {
-      setError(authError.message);
+      const raw = authError.message;
+      setError(
+        raw.includes("Invalid login credentials")
+          ? "Email atau kata sandi salah."
+          : raw.includes("Email not confirmed")
+            ? "Email belum dikonfirmasi. Hubungi admin sekolah."
+            : raw.includes("Too many requests")
+              ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
+              : raw
+      );
       setBusy(false);
       return;
     }
@@ -131,6 +140,10 @@ export default function LoginPage() {
             {busy && <Loader2 size={16} className="animate-spin" />}
             Masuk
           </button>
+
+          <p className="mt-4 text-center text-sm text-muted">
+            Lupa kata sandi? Hubungi admin sekolah untuk diatur ulang.
+          </p>
         </form>
       </div>
     </div>

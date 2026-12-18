@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Card, ConfirmDialog, EmptyState, Notice, Spinner } from "@/components/ui";
+import { Card, ConfirmDialog, EmptyState, ErrorNotice, Notice, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
   fmtTime,
@@ -266,7 +266,10 @@ export function AttendanceCalendar() {
       {data.loading ? (
         <Spinner />
       ) : data.error ? (
-        <Notice tone="error">Gagal memuat kalender: {data.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat kalender: ${data.error}`}
+          onRetry={data.reload}
+        />
       ) : (
         <>
           <Card>

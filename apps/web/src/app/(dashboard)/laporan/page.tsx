@@ -3,7 +3,7 @@
 import { Download, FileSpreadsheet } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Card, Notice, PageHeader, Spinner } from "@/components/ui";
+import { Card, ErrorNotice, Notice, PageHeader, Spinner } from "@/components/ui";
 import { jakartaDateKey } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
@@ -193,10 +193,37 @@ export default function ReportPage() {
     return { ...totals, percent };
   }, [filtered]);
 
+  const [sortBy, setSortBy] = useState<"alfa" | "nama" | "total">("alfa");
+
+  const monthOptions = useMemo(() => {
+    const [y, mo] = jakartaDateKey().split("-").map(Number);
+    const out: { value: string; label: string }[] = [];
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(Date.UTC(y, mo - 1 - i, 15));
+      out.push({
+        value: `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`,
+        label: new Intl.DateTimeFormat("id-ID", {
+          timeZone: "UTC",
+          month: "long",
+          year: "numeric",
+        }).format(d),
+      });
+    }
+    return out;
+  }, []);
+
+  const sortedFiltered = useMemo(() => {
+    const rows = [...filtered];
+    if (sortBy === "alfa") rows.sort((a, b) => b.alfa - a.alfa);
+    else if (sortBy === "total") rows.sort((a, b) => b.total - a.total);
+    else rows.sort((a, b) => a.name.localeCompare(b.name, "id-ID"));
+    return rows;
+  }, [filtered, sortBy]);
+
   function exportCsv() {
     const rows: (string | number)[][] = [
       ["Nama", "NIS", "Kelas", "Hadir", "Terlambat", "Izin", "Sakit", "Alfa", "Total", "%"],
-      ...filtered.map((r) => [
+      ...sortedFiltered.map((r) => [
         r.name,
         r.nis,
         r.className,
@@ -230,28 +257,62 @@ export default function ReportPage() {
         }
       />
 
-      <Card className="mb-4 flex flex-wrap items-center gap-3 py-3">
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary"
-        />
-        <select
-          value={classId}
-          onChange={(e) => setClassId(e.target.value)}
-          className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary"
-        >
-          <option value="">Semua kelas</option>
-          {(classes.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
+      <Card className="mb-4 flex flex-wrap items-end gap-3 py-3">
+        <div className="flex items-center gap-2">
+          <label htmlFor="lap-bulan" className="text-sm font-semibold">
+            Bulan
+          </label>
+          <select
+            id="lap-bulan"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          >
+            {monthOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="lap-kelas" className="text-sm font-semibold">
+            Kelas
+          </label>
+          <select
+            id="lap-kelas"
+            value={classId}
+            onChange={(e) => setClassId(e.target.value)}
+            className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="">Semua kelas</option>
+            {(classes.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex items-center gap-2">
+          <label htmlFor="lap-urut" className="text-sm font-semibold">
+            Urutkan
+          </label>
+          <select
+            id="lap-urut"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+          >
+            <option value="alfa">Alfa terbanyak</option>
+            <option value="nama">Nama A–Z</option>
+            <option value="total">Total catatan terbanyak</option>
+          </select>
+        </div>
         <span className="ml-auto text-xs text-muted">
           {filtered.length} siswa • kehadiran{" "}
-          <span className="font-bold text-emerald-700">{summary.percent}%</span>
+          <span className="font-bold text-emerald-700">
+            {recap.loading ? "—" : `${summary.percent}%`}
+          </span>
         </span>
       </Card>
 
@@ -264,7 +325,10 @@ export default function ReportPage() {
       {recap.loading ? (
         <Spinner />
       ) : recap.error ? (
-        <Notice tone="error">Gagal memuat laporan: {recap.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat laporan: ${recap.error}`}
+          onRetry={recap.reload}
+        />
       ) : filtered.length === 0 ? (
         <Card>
           <p className="py-8 text-center text-sm text-muted">
@@ -273,6 +337,9 @@ export default function ReportPage() {
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
+          <p className="px-5 pt-3 text-xs text-muted sm:hidden">
+            Geser untuk melihat kolom kehadiran →
+          </p>
           <table className="w-full min-w-[760px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -283,11 +350,11 @@ export default function ReportPage() {
                 <th className="px-5 py-3 text-center font-semibold text-blue-700">Izin</th>
                 <th className="px-5 py-3 text-center font-semibold text-violet-700">Sakit</th>
                 <th className="px-5 py-3 text-center font-semibold text-red-700">Alfa</th>
-                <th className="px-5 py-3 text-right font-semibold">Kehadiran</th>
+                <th className="sticky right-0 bg-white px-5 py-3 text-right font-semibold shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">Kehadiran</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => {
+              {sortedFiltered.map((r) => {
                 const percent =
                   r.total === 0
                     ? null
@@ -307,7 +374,7 @@ export default function ReportPage() {
                     <td className="px-5 py-3 text-center">{r.izin}</td>
                     <td className="px-5 py-3 text-center">{r.sakit}</td>
                     <td className="px-5 py-3 text-center">{r.alfa}</td>
-                    <td className="px-5 py-3">
+                    <td className="sticky right-0 bg-white px-5 py-3 shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">
                       {percent === null ? (
                         <span className="text-xs text-muted">
                           — (belum ada catatan)

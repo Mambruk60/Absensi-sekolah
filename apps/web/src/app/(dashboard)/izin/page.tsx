@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Notice,
@@ -182,7 +183,10 @@ export default function LeavePage() {
       {leaves.loading ? (
         <Spinner />
       ) : leaves.error ? (
-        <Notice tone="error">Gagal memuat izin: {leaves.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat izin: ${leaves.error}`}
+          onRetry={leaves.reload}
+        />
       ) : filtered.length === 0 ? (
         <Card>
           <EmptyState

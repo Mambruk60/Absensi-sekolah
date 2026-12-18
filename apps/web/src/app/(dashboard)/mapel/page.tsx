@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -130,7 +131,10 @@ export default function SubjectsPage() {
       {subjects.loading ? (
         <Spinner />
       ) : subjects.error ? (
-        <Notice tone="error">Gagal memuat mapel: {subjects.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat mapel: ${subjects.error}`}
+          onRetry={subjects.reload}
+        />
       ) : (subjects.data ?? []).length === 0 ? (
         <Card>
           <EmptyState

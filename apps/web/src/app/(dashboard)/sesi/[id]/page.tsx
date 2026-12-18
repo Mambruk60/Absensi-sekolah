@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 
 import { Card, ConfirmDialog, Notice, Spinner, StatusBadge } from "@/components/ui";
@@ -51,7 +51,10 @@ export default function SessionDetailPage() {
   const [manualStudent, setManualStudent] = useState("");
   const [manualStatus, setManualStatus] = useState("hadir");
   const [manualBusy, setManualBusy] = useState(false);
-  const [manualMessage, setManualMessage] = useState<string | null>(null);
+  const [manualMessage, setManualMessage] =
+    useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [manualQuery, setManualQuery] = useState("");
+  const manualSearchRef = useRef<HTMLInputElement>(null);
   const [rotateError, setRotateError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -71,7 +74,7 @@ export default function SessionDetailPage() {
 
   async function markManual() {
     if (!manualStudent) {
-      setManualMessage("Pilih siswa dulu");
+      setManualMessage({ tone: "error", text: "Pilih siswa dulu" });
       return;
     }
     setManualBusy(true);
@@ -87,14 +90,20 @@ export default function SessionDetailPage() {
     });
     setManualBusy(false);
     if (error) {
-      setManualMessage(
-        error.code === "23505" ? "Siswa ini sudah punya catatan di sesi ini" : error.message
-      );
+      setManualMessage({
+        tone: "error",
+        text:
+          error.code === "23505"
+            ? "Siswa ini sudah punya catatan di sesi ini"
+            : error.message,
+      });
       return;
     }
-    setManualMessage("Kehadiran tersimpan");
+    setManualMessage({ tone: "success", text: "Kehadiran tersimpan" });
     setManualStudent("");
+    setManualQuery("");
     records.reload();
+    manualSearchRef.current?.focus();
   }
 
   const session = useAsync(async () => {
@@ -363,6 +372,11 @@ export default function SessionDetailPage() {
           nis: m.profiles?.nis ?? null,
         }))
       : (studentList.data ?? []);
+  const filteredManualOptions = manualOptions.filter(
+    (s) =>
+      s.full_name.toLowerCase().includes(manualQuery.trim().toLowerCase()) ||
+      (s.nis ?? "").toLowerCase().includes(manualQuery.trim().toLowerCase())
+  );
 
   return (
     <div className="space-y-5">
@@ -525,16 +539,35 @@ export default function SessionDetailPage() {
           {!row.is_active && " Sesi sudah ditutup — penandaan dinonaktifkan."}
         </p>
         {manualMessage && (
-          <p className="mb-2 text-xs font-semibold text-primary">{manualMessage}</p>
+          <div className="mb-3">
+            <Notice tone={manualMessage.tone}>{manualMessage.text}</Notice>
+          </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="manual-search" className="sr-only">
+            Cari siswa
+          </label>
+          <input
+            id="manual-search"
+            ref={manualSearchRef}
+            value={manualQuery}
+            onChange={(e) => setManualQuery(e.target.value)}
+            placeholder="Cari nama atau NIS..."
+            disabled={!row.is_active}
+            className="min-w-[200px] flex-1 rounded-xl border border-line px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
+          />
+          <label htmlFor="manual-siswa" className="sr-only">
+            Pilih siswa
+          </label>
           <select
+            id="manual-siswa"
             value={manualStudent}
             onChange={(e) => setManualStudent(e.target.value)}
-            className="min-w-[220px] flex-1 rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary"
+            disabled={!row.is_active}
+            className="min-w-[220px] flex-1 rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-50"
           >
             <option value="">- Pilih siswa -</option>
-            {manualOptions.map((s) => (
+            {filteredManualOptions.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.full_name}
                 {s.nis ? ` (${s.nis})` : ""}
@@ -554,8 +587,8 @@ export default function SessionDetailPage() {
           </select>
           <button
             onClick={markManual}
-            disabled={manualBusy || !row.is_active}
-            className="rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+            disabled={manualBusy || !row.is_active || !manualStudent}
+            className="min-h-[44px] rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
           >
             {manualBusy ? "Menyimpan..." : "Simpan"}
           </button>

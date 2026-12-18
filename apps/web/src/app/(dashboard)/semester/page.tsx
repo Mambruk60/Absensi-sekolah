@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -176,7 +177,10 @@ export default function SemesterPage() {
       {semesters.loading ? (
         <Spinner />
       ) : semesters.error ? (
-        <Notice tone="error">Gagal memuat semester: {semesters.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat semester: ${semesters.error}`}
+          onRetry={semesters.reload}
+        />
       ) : (semesters.data ?? []).length === 0 ? (
         <Card>
           <EmptyState

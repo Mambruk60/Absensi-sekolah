@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { AttendanceCalendar } from "@/components/attendance-calendar";
 import {
   Card,
+  ErrorNotice,
   EmptyState,
   Field,
   inputClass,
@@ -205,7 +206,10 @@ export default function SessionsPage() {
       {sessions.loading ? (
         <Spinner />
       ) : sessions.error ? (
-        <Notice tone="error">Gagal memuat sesi: {sessions.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat sesi: ${sessions.error}`}
+          onRetry={sessions.reload}
+        />
       ) : (sessions.data ?? []).length === 0 ? (
         <Card>
           <EmptyState
@@ -216,6 +220,9 @@ export default function SessionsPage() {
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
+          <p className="px-5 pt-3 text-xs text-muted sm:hidden">
+            Geser untuk melihat kolom aksi →
+          </p>
           <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -224,15 +231,28 @@ export default function SessionsPage() {
                 <th className="px-5 py-3 font-semibold">Waktu</th>
                 <th className="px-5 py-3 font-semibold">Hadir</th>
                 <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 text-right font-semibold">Aksi</th>
+                <th className="sticky right-0 bg-white px-5 py-3 text-right font-semibold shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">Aksi</th>
               </tr>
             </thead>
             <tbody>
               {(sessions.data ?? []).map((row) => {
-                const isNow =
-                  row.is_active &&
-                  new Date(row.starts_at) <= new Date() &&
-                  new Date(row.ends_at) >= new Date();
+                const nowMs = Date.now();
+                const startsMs = Date.parse(row.starts_at);
+                const endsMs = Date.parse(row.ends_at);
+                const statusLabel = !row.is_active
+                  ? "Ditutup"
+                  : nowMs < startsMs
+                    ? "Terjadwal"
+                    : nowMs <= endsMs
+                      ? "Berlangsung"
+                      : "Selesai";
+                const statusClass = !row.is_active
+                  ? "bg-slate-100 text-slate-600"
+                  : nowMs < startsMs
+                    ? "bg-amber-500/10 text-amber-700"
+                    : nowMs <= endsMs
+                      ? "bg-emerald-500/10 text-emerald-700"
+                      : "bg-slate-100 text-slate-600";
                 return (
                   <tr
                     key={row.id}
@@ -242,7 +262,7 @@ export default function SessionsPage() {
                       <p className="font-semibold">{row.label}</p>
                       <p className="text-xs text-muted">
                         {row.type === "gerbang"
-                          ? "Gerbang"
+                          ? `Gerbang • mulai ${fmtTime(row.starts_at)}`
                           : `${row.subjects?.name ?? ""} • ${row.classes?.name ?? ""}`}
                       </p>
                     </td>
@@ -257,18 +277,12 @@ export default function SessionsPage() {
                     </td>
                     <td className="px-5 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
-                          isNow
-                            ? "bg-hadir/10 text-hadir"
-                            : row.is_active
-                              ? "bg-terlambat/10 text-terlambat"
-                              : "bg-slate-100 text-slate-500"
-                        }`}
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${statusClass}`}
                       >
-                        {isNow ? "Berjalan" : row.is_active ? "Aktif" : "Ditutup"}
+                        {statusLabel}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
+                    <td className="sticky right-0 bg-white px-5 py-3 shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">
                       <div className="flex items-center justify-end gap-2">
                         <Link
                           href={`/sesi/${row.id}`}

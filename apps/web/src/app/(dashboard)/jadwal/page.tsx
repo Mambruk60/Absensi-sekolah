@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -314,11 +315,14 @@ export default function SchedulePage() {
       ) : (
         <>
           <Card className="mb-4 flex items-center gap-3 py-3">
-            <span className="text-sm font-semibold text-muted">Kelas:</span>
+            <label htmlFor="jadwal-kelas" className="text-sm font-semibold text-muted">
+              Kelas:
+            </label>
             <select
+              id="jadwal-kelas"
               value={classFilter}
               onChange={(e) => setClassFilter(e.target.value)}
-              className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary"
+              className="rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
             >
               <option value="">Semua kelas</option>
               {(classes.data ?? []).map((c) => (
@@ -332,7 +336,10 @@ export default function SchedulePage() {
           {schedules.loading ? (
             <Spinner />
           ) : schedules.error ? (
-            <Notice tone="error">Gagal memuat jadwal: {schedules.error}</Notice>
+            <ErrorNotice
+              message={`Gagal memuat jadwal: ${schedules.error}`}
+              onRetry={schedules.reload}
+            />
           ) : (
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               {DAYS.map((day) => {
@@ -342,7 +349,7 @@ export default function SchedulePage() {
                 return (
                   <Card key={day.value} className="pb-3">
                     <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-bold">{day.label}</h3>
+                      <h2 className="text-sm font-bold">{day.label}</h2>
                       <button
                         onClick={() => openCreate(day.value)}
                         className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-primary"

@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -171,6 +172,7 @@ export default function StudentsPage() {
         }
         setMessage({ tone: "success", text: "Data siswa diperbarui" });
         students.reload();
+        setModalOpen(false);
       } else {
         if (!form.email.trim() || form.password.length < 6) {
           throw new Error("Email wajib diisi dan password minimal 6 karakter");
@@ -301,7 +303,10 @@ export default function StudentsPage() {
       {students.loading ? (
         <Spinner />
       ) : students.error ? (
-        <Notice tone="error">Gagal memuat siswa: {students.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat siswa: ${students.error}`}
+          onRetry={students.reload}
+        />
       ) : filtered.length === 0 ? (
         <Card>
           {search.trim() ? (
@@ -328,6 +333,9 @@ export default function StudentsPage() {
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
+          <p className="px-5 pt-3 text-xs text-muted sm:hidden">
+            Geser untuk melihat kolom aksi →
+          </p>
           <table className="w-full min-w-[640px] text-sm">
             <thead>
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
@@ -335,7 +343,7 @@ export default function StudentsPage() {
                 <th className="px-5 py-3 font-semibold">NIS</th>
                 <th className="px-5 py-3 font-semibold">Kelas</th>
                 <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 text-right font-semibold">Aksi</th>
+                <th className="sticky right-0 bg-white px-5 py-3 text-right font-semibold shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -357,7 +365,7 @@ export default function StudentsPage() {
                       {s.is_active ? "Aktif" : "Nonaktif"}
                     </span>
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="sticky right-0 bg-white px-5 py-3 shadow-[-8px_0_12px_-8px_rgba(15,23,42,0.25)]">
                     <div className="flex justify-end gap-1">
                       <button
                         onClick={() => openEdit(s)}

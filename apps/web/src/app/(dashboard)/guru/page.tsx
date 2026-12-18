@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import {
   Card,
+  ErrorNotice,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -111,6 +112,7 @@ export default function TeachersPage() {
         }
         setMessage({ tone: "success", text: "Data guru diperbarui" });
         teachers.reload();
+        setModalOpen(false);
       } else {
         if (!form.email.trim() || form.password.length < 6) {
           throw new Error("Email wajib diisi dan password minimal 6 karakter");
@@ -223,7 +225,10 @@ export default function TeachersPage() {
       {teachers.loading ? (
         <Spinner />
       ) : teachers.error ? (
-        <Notice tone="error">Gagal memuat guru: {teachers.error}</Notice>
+        <ErrorNotice
+          message={`Gagal memuat guru: ${teachers.error}`}
+          onRetry={teachers.reload}
+        />
       ) : filtered.length === 0 ? (
         <Card>
           {search.trim() ? (
