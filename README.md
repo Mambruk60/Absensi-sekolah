@@ -1,6 +1,6 @@
 # Absensi Sekolah
 
-Sistem absensi siswa sekolah: **APK Android** untuk siswa + **webapp manajemen** untuk admin/guru, dengan **Supabase** sebagai backend.
+Sistem absensi siswa sekolah: **APK Android role-aware** untuk siswa, guru, dan admin (ringkas) + **webapp manajemen** untuk admin/guru, dengan **Supabase** sebagai backend.
 
 ## Stack
 
@@ -20,6 +20,7 @@ Sistem absensi siswa sekolah: **APK Android** untuk siswa + **webapp manajemen**
 - **Izin/sakit**: pengajuan dari APK (dengan lampiran surat), approval di webapp
 - **Laporan**: rekap per siswa per bulan, filter kelas, export CSV
 - **Perlindungan & fallback lapangan**: token QR kedaluwarsa (3 menit), token lama tetap diterima saat transisi rotasi, 1 akun = 1 HP (bisa di-reset admin), guru piket bisa menandai manual
+- **APK role-aware**: setelah login APK memilih shell sesuai `profiles.role` — siswa (Absen QR · Riwayat · Izin · Profil), guru (Absen Siswa per sesi kelas yang diampu · tinjau Izin · Profil), admin (Profil + pintasan informasi webapp/Kios Gerbang)
 - **Role-based access**: admin, guru, siswa (Row Level Security di database)
 
 ## Struktur
@@ -28,10 +29,10 @@ Sistem absensi siswa sekolah: **APK Android** untuk siswa + **webapp manajemen**
 absensi/
 ├── apps/
 │   ├── mobile/                 # APK Flutter
-│   │   └── lib/features/       # auth, home, scan, attendance, history, leave, profile
+│   │   └── lib/features/       # auth, home, scan, attendance, history, leave, profile, teacher
 │   └── web/                    # Next.js webapp manajemen
 │       ├── src/app/(dashboard) # dashboard, siswa, guru, kelas, mapel, sesi, izin, laporan, pengaturan
-│       ├── scripts/seed-users.mjs
+│       ├── scripts/seed-users.mjs, seed-demo.mjs
 │       └── .env.local.example
 ├── supabase/
 │   ├── migrations/             # 0001 init, 0002 RLS, 0003 storage, 0004 realtime
@@ -77,6 +78,20 @@ node scripts/seed-users.mjs
 ```
 
 Akun demo: `admin@sekolah.id / admin1234`, `guru@sekolah.id / guru1234`, `siswa@sekolah.id / siswa1234`.
+
+### Data demo lengkap (siap interview)
+
+Setelah akun admin ada, isi seluruh data demo relatif terhadap tanggal hari ini:
+
+```bash
+cd apps/web
+# project remote wajib menyetujui peringatan seed data demo:
+ALLOW_DEMO_SEED=1 node scripts/seed-demo.mjs
+```
+
+Yang dihasilkan: 6 kelas × 10 siswa (60 siswa), 9 guru + wali kelas + penugasan mengajar, 9 mapel, semester aktif + arsip, 120 jadwal Senin–Jumat, hari libur, sesi gerbang & mapel + catatan kehadiran 30 hari terakhir (termasuk sesi hari ini), serta 12 pengajuan izin/sakit (pending/approved/rejected) dengan contoh lampiran. Jika `SUPABASE_SERVICE_ROLE_KEY` kosong, script login sebagai admin dan membuat akun baru lewat edge function `admin-create-user`; akun yang sudah ada dicocokkan lewat NIS/NIP sehingga aman dijalankan ulang.
+
+> **Peringatan:** `seed-demo.mjs` mengosongkan data operasional sekolah demo (kelas, mapel, jadwal, semester, sesi, kehadiran, izin, libur) sebelum menyusun ulang. Akun auth & profil lama tidak dihapus. Akun tambahan demo: `guru2..guru9@sekolah.id / guru1234`, `siswa2..siswa60@sekolah.id / siswa1234`.
 
 ## APK Android
 
@@ -135,5 +150,6 @@ Keduanya **sengaja tidak masuk git** (lihat `.gitignore`). Simpan dengan aman da
 - [x] APK release bertanda tangan keystore sendiri: `app-release.apk`
 - [x] Semester & jadwal pelajaran, sesi otomatis harian + per mapel, kalender mengajar & libur, kios gerbang
 - [x] Hardening lapangan: TTL token QR, toleransi rotasi token, reset perangkat, tandai manual, tampilan jam WIB
+- [x] APK role-aware: shell per role + guard rute, guru menandai kehadiran siswa per sesi kelas yang diampu & meninjau izin kelasnya, admin ringkas
 - [ ] Notifikasi (WhatsApp/email ke orang tua) & penyempurnaan laporan
 - [ ] Deploy webapp ke hosting

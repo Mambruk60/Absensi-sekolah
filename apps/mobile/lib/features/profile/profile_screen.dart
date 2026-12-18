@@ -68,30 +68,110 @@ class ProfileScreen extends ConsumerWidget {
               Text(
                 name,
                 textAlign: TextAlign.center,
-                style: textTheme.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800),
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
                 roleLabel,
                 textAlign: TextAlign.center,
-                style: textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.textSecondary),
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
               ),
               const SizedBox(height: 24),
+              if (role == 'admin') ...[
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary.withValues(
+                                  alpha: 0.10,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(
+                                Icons.admin_panel_settings_outlined,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Text(
+                                'Panel manajemen di webapp',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Kelola siswa, guru, kelas, jadwal, sesi absensi, izin, dan laporan melalui webapp manajemen.',
+                          style: TextStyle(
+                            color: AppColors.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.qr_code_2,
+                              size: 18,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'Kios Gerbang tetap dibuka dari webapp.',
+                                style: TextStyle(
+                                  color: AppColors.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
               Card(
                 child: Column(
                   children: [
-                    _InfoTile(icon: Icons.mail_outline, label: 'Email', value: email),
+                    _InfoTile(
+                      icon: Icons.mail_outline,
+                      label: 'Email',
+                      value: email,
+                    ),
                     if (nis != null)
-                      _InfoTile(icon: Icons.badge_outlined, label: 'NIS', value: nis),
+                      _InfoTile(
+                        icon: Icons.badge_outlined,
+                        label: 'NIS',
+                        value: nis,
+                      ),
                     if (nip != null)
-                      _InfoTile(icon: Icons.badge_outlined, label: 'NIP', value: nip),
+                      _InfoTile(
+                        icon: Icons.badge_outlined,
+                        label: 'NIP',
+                        value: nip,
+                      ),
                     if (phone != null)
                       _InfoTile(
-                          icon: Icons.phone_outlined,
-                          label: 'Telepon',
-                          value: phone),
+                        icon: Icons.phone_outlined,
+                        label: 'Telepon',
+                        value: phone,
+                      ),
                   ],
                 ),
               ),
@@ -128,14 +208,18 @@ class _InfoTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(icon, color: AppColors.textSecondary),
-      title: Text(label,
-          style:
-              const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-      subtitle: Text(value,
-          style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 14,
-              fontWeight: FontWeight.w600)),
+      title: Text(
+        label,
+        style: const TextStyle(color: AppColors.textSecondary, fontSize: 12),
+      ),
+      subtitle: Text(
+        value,
+        style: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }

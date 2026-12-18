@@ -34,6 +34,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref
           .read(authRepositoryProvider)
           .signIn(email: _email.text, password: _password.text);
+      ref.invalidate(myProfileProvider);
       if (mounted) context.go('/');
     } on AuthException catch (e) {
       _showError(e.message);
@@ -78,23 +79,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           borderRadius: BorderRadius.circular(24),
                         ),
-                        child: const Icon(Icons.fact_check_rounded,
-                            color: Colors.white, size: 40),
+                        child: const Icon(
+                          Icons.fact_check_rounded,
+                          color: Colors.white,
+                          size: 40,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 24),
                     Text(
                       'Absensi Sekolah',
                       textAlign: TextAlign.center,
-                      style: textTheme.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       'Masuk untuk mulai absen',
                       textAlign: TextAlign.center,
-                      style: textTheme.bodyMedium
-                          ?.copyWith(color: AppColors.textSecondary),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     const SizedBox(height: 32),
                     TextFormField(
@@ -109,7 +115,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       validator: (v) {
                         final value = v?.trim() ?? '';
                         if (value.isEmpty) return 'Email wajib diisi';
-                        if (!value.contains('@')) return 'Format email tidak valid';
+                        if (!value.contains('@')) {
+                          return 'Format email tidak valid';
+                        }
                         return null;
                       },
                     ),
@@ -123,11 +131,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
-                          onPressed: () =>
-                              setState(() => _obscure = !_obscure),
-                          icon: Icon(_obscure
-                              ? Icons.visibility_outlined
-                              : Icons.visibility_off_outlined),
+                          onPressed: () => setState(() => _obscure = !_obscure),
+                          icon: Icon(
+                            _obscure
+                                ? Icons.visibility_outlined
+                                : Icons.visibility_off_outlined,
+                          ),
                         ),
                       ),
                       validator: (v) => (v == null || v.isEmpty)
@@ -141,7 +150,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ? const SizedBox(
                               width: 22,
                               height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2.5),
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                              ),
                             )
                           : const Text('Masuk'),
                     ),

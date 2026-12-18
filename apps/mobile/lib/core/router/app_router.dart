@@ -4,13 +4,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../features/attendance/selfie_screen.dart';
 import '../../features/attendance/success_screen.dart';
+import '../../features/auth/app_role.dart';
 import '../../features/auth/login_screen.dart';
+import '../../features/auth/role_gate.dart';
 import '../../features/history/history_screen.dart';
-import '../../features/home/home_screen.dart';
-import '../../features/leave/leave_screen.dart';
+import '../../features/home/role_home_screen.dart';
+import '../../features/leave/leave_tab.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/scan/scan_screen.dart';
 import '../../features/shell/home_shell.dart';
+import '../../features/teacher/teacher_session_detail_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final router = GoRouter(
@@ -31,23 +34,35 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/scan',
-        builder: (context, state) => const ScanScreen(),
+        builder: (context, state) =>
+            const RoleGate(allowed: {AppRole.siswa}, child: ScanScreen()),
       ),
       GoRoute(
         path: '/selfie',
-        builder: (context, state) =>
-            SelfieScreen(token: (state.extra as String?) ?? ''),
+        builder: (context, state) => RoleGate(
+          allowed: const {AppRole.siswa},
+          child: SelfieScreen(token: (state.extra as String?) ?? ''),
+        ),
       ),
       GoRoute(
         path: '/sukses',
-        builder: (context, state) => SuccessScreen(
-          result: ((state.extra as Map?) ?? const {}).cast<String, dynamic>(),
+        builder: (context, state) => RoleGate(
+          allowed: const {AppRole.siswa},
+          child: SuccessScreen(
+            result: ((state.extra as Map?) ?? const {}).cast<String, dynamic>(),
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/guru/sesi/:id',
+        builder: (context, state) => RoleGate(
+          allowed: const {AppRole.guru},
+          child: TeacherSessionDetailScreen(
+            sessionId: state.pathParameters['id'] ?? '',
+          ),
         ),
       ),
       StatefulShellRoute.indexedStack(
@@ -58,7 +73,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/',
-                builder: (context, state) => const HomeScreen(),
+                builder: (context, state) => const RoleHomeScreen(),
               ),
             ],
           ),
@@ -66,7 +81,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/riwayat',
-                builder: (context, state) => const HistoryScreen(),
+                builder: (context, state) => const RoleGate(
+                  allowed: {AppRole.siswa},
+                  child: HistoryScreen(),
+                ),
               ),
             ],
           ),
@@ -74,7 +92,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/izin',
-                builder: (context, state) => const LeaveScreen(),
+                builder: (context, state) => const LeaveTab(),
               ),
             ],
           ),
@@ -82,7 +100,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: '/profil',
-                builder: (context, state) => const ProfileScreen(),
+                builder: (context, state) => const RoleGate(
+                  allowed: {AppRole.siswa, AppRole.guru},
+                  child: ProfileScreen(),
+                ),
               ),
             ],
           ),
@@ -91,8 +112,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 
-  final subscription = Supabase.instance.client.auth.onAuthStateChange
-      .listen((_) => router.refresh());
+  final subscription = Supabase.instance.client.auth.onAuthStateChange.listen(
+    (_) => router.refresh(),
+  );
   ref.onDispose(() {
     subscription.cancel();
     router.dispose();
