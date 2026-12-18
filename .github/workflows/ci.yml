@@ -22,7 +22,7 @@ jobs:
         working-directory: apps/web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Siapkan Node.js 24
         uses: actions/setup-node@v4
@@ -54,7 +54,7 @@ jobs:
         working-directory: apps/mobile
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Siapkan Java 17
         uses: actions/setup-java@v4
