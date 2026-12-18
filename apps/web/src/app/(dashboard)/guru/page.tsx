@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -40,6 +41,7 @@ export default function TeachersPage() {
   const [editing, setEditing] = useState<Profile | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState<Profile | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const teachers = useAsync(async () => {
@@ -155,28 +157,34 @@ export default function TeachersPage() {
     }
   }
 
-  async function toggleActive(teacher: Profile) {
-    if (
-      teacher.is_active &&
-      !window.confirm(
-        `Nonaktifkan ${teacher.full_name}? Guru ini tidak akan bisa login.`
-      )
-    ) {
+  function toggleActive(teacher: Profile) {
+    if (teacher.is_active) {
+      setConfirmToggle(teacher);
       return;
     }
+    void doToggle(teacher);
+  }
+
+  async function doToggle(teacher: Profile) {
     const { data, error } = await supabase
       .from("profiles")
       .update({ is_active: !teacher.is_active })
       .eq("id", teacher.id)
       .select("id");
     if (error) {
-      window.alert(friendlyDbError(error.message));
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
       return;
     }
     if (!data || data.length === 0) {
-      window.alert(
-        "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri."
-      );
+      setMessage({
+        tone: "error",
+        text: "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri.",
+      });
+    } else {
+      setMessage({
+        tone: "success",
+        text: `${teacher.full_name} kini ${teacher.is_active ? "nonaktif" : "aktif"}.`,
+      });
     }
     teachers.reload();
   }
@@ -271,15 +279,15 @@ export default function TeachersPage() {
                     <div className="flex justify-end gap-1">
                       <button
                         onClick={() => openEdit(t)}
-                        className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
-                        aria-label="Ubah"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
+                        aria-label={`Ubah ${t.full_name}`}
                       >
                         <Pencil size={15} />
                       </button>
                       <button
                         onClick={() => toggleActive(t)}
-                        className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
-                        aria-label="Aktifkan/nonaktifkan"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
+                        aria-label={`${t.is_active ? "Nonaktifkan" : "Aktifkan"} ${t.full_name}`}
                       >
                         {t.is_active ? <UserX size={15} /> : <UserCheck size={15} />}
                       </button>
@@ -291,6 +299,26 @@ export default function TeachersPage() {
           </table>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={!!confirmToggle}
+        onClose={() => setConfirmToggle(null)}
+        onConfirm={() => {
+          const t = confirmToggle;
+          setConfirmToggle(null);
+          if (t) void doToggle(t);
+        }}
+        title="Nonaktifkan guru?"
+        description={
+          <>
+            <strong className="text-ink">{confirmToggle?.full_name}</strong>{" "}
+            tidak akan bisa login. Jadwal mengajar dan riwayatnya tetap
+            tersimpan.
+          </>
+        }
+        confirmLabel="Ya, nonaktifkan"
+        danger
+      />
 
       <Modal
         open={modalOpen}

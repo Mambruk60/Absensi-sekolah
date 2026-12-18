@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -30,6 +31,7 @@ export default function SubjectsPage() {
   const [editing, setEditing] = useState<Subject | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Subject | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const subjects = useAsync(async () => {
@@ -86,14 +88,7 @@ export default function SubjectsPage() {
     }
   }
 
-  async function remove(row: Subject) {
-    if (
-      !window.confirm(
-        `Hapus mata pelajaran ${row.name}?\n\nPenugasan guru untuk mapel ini akan ikut terhapus, dan sesi absensi yang sudah berjalan akan terlepas dari mata pelajarannya.`
-      )
-    ) {
-      return;
-    }
+  async function doRemove(row: Subject) {
     const { data: deleted, error } = await supabase
       .from("subjects")
       .delete()
@@ -160,15 +155,15 @@ export default function SubjectsPage() {
               <div className="flex gap-1">
                 <button
                   onClick={() => openEdit(row)}
-                  className="rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-primary"
-                  aria-label="Ubah"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-primary"
+                  aria-label={`Ubah mapel ${row.name}`}
                 >
                   <Pencil size={15} />
                 </button>
                 <button
-                  onClick={() => remove(row)}
-                  className="rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-alfa"
-                  aria-label="Hapus"
+                  onClick={() => setConfirmDelete(row)}
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-alfa"
+                  aria-label={`Hapus mapel ${row.name}`}
                 >
                   <Trash2 size={15} />
                 </button>
@@ -177,6 +172,27 @@ export default function SubjectsPage() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const row = confirmDelete;
+          setConfirmDelete(null);
+          if (row) void doRemove(row);
+        }}
+        title="Hapus mata pelajaran?"
+        description={
+          <>
+            Mata pelajaran{" "}
+            <strong className="text-ink">{confirmDelete?.name}</strong> akan
+            dihapus. Penugasan guru untuk mapel ini ikut terhapus, dan sesi
+            absensi yang sudah berjalan akan terlepas dari mata pelajarannya.
+          </>
+        }
+        confirmLabel="Ya, hapus mapel"
+        danger
+      />
 
       <Modal
         open={modalOpen}

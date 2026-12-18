@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -57,6 +58,8 @@ export default function StudentsPage() {
   const [editing, setEditing] = useState<StudentRow | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [confirmToggle, setConfirmToggle] = useState<StudentRow | null>(null);
+  const [confirmReset, setConfirmReset] = useState<StudentRow | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const students = useAsync(async () => {
@@ -215,50 +218,52 @@ export default function StudentsPage() {
     }
   }
 
-  async function toggleActive(student: StudentRow) {
-    if (
-      student.is_active &&
-      !window.confirm(
-        `Nonaktifkan ${student.full_name}? Siswa ini tidak akan bisa login/absen.`
-      )
-    ) {
+  function toggleActive(student: StudentRow) {
+    if (student.is_active) {
+      setConfirmToggle(student);
       return;
     }
+    void doToggle(student);
+  }
+
+  async function doToggle(student: StudentRow) {
     const { data, error } = await supabase
       .from("profiles")
       .update({ is_active: !student.is_active })
       .eq("id", student.id)
       .select("id");
     if (error) {
-      window.alert(friendlyDbError(error.message));
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
       return;
     }
     if (!data || data.length === 0) {
-      window.alert(
-        "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri."
-      );
+      setMessage({
+        tone: "error",
+        text: "Status tidak berubah. Mungkin hanya admin yang berhak, atau akun ini sedang milikmu sendiri.",
+      });
       students.reload();
       return;
     }
+    setMessage({
+      tone: "success",
+      text: `${student.full_name} kini ${student.is_active ? "nonaktif" : "aktif"}.`,
+    });
     students.reload();
   }
 
-  async function resetDevice(student: StudentRow) {
-    if (
-      !window.confirm(
-        `Reset HP terikat untuk ${student.full_name}? Setelah ini siswa bisa absen dari HP baru.`
-      )
-    ) {
-      return;
-    }
+  async function doResetDevice(student: StudentRow) {
     const { error } = await supabase
       .from("devices")
       .delete()
       .eq("profile_id", student.id);
     if (error) {
-      window.alert(error.message);
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
       return;
     }
+    setMessage({
+      tone: "success",
+      text: `HP ${student.full_name} berhasil di-reset. Siswa bisa absen dari HP baru.`,
+    });
     students.reload();
   }
 
@@ -356,16 +361,16 @@ export default function StudentsPage() {
                     <div className="flex justify-end gap-1">
                       <button
                         onClick={() => openEdit(s)}
-                        className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
-                        aria-label="Ubah"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
+                        aria-label={`Ubah ${s.full_name}`}
                       >
                         <Pencil size={15} />
                       </button>
                       {isAdmin && s.devices && s.devices.length > 0 && (
                         <button
-                          onClick={() => resetDevice(s)}
-                          className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
-                          aria-label="Reset perangkat"
+                          onClick={() => setConfirmReset(s)}
+                          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
+                          aria-label={`Reset HP terikat ${s.full_name}`}
                           title="Reset HP terikat"
                         >
                           <Smartphone size={15} />
@@ -373,8 +378,8 @@ export default function StudentsPage() {
                       )}
                       <button
                         onClick={() => toggleActive(s)}
-                        className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
-                        aria-label="Aktifkan/nonaktifkan"
+                        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
+                        aria-label={`${s.is_active ? "Nonaktifkan" : "Aktifkan"} ${s.full_name}`}
                       >
                         {s.is_active ? <UserX size={15} /> : <UserCheck size={15} />}
                       </button>
@@ -386,6 +391,45 @@ export default function StudentsPage() {
           </table>
         </Card>
       )}
+
+      <ConfirmDialog
+        open={!!confirmToggle}
+        onClose={() => setConfirmToggle(null)}
+        onConfirm={() => {
+          const s = confirmToggle;
+          setConfirmToggle(null);
+          if (s) void doToggle(s);
+        }}
+        title="Nonaktifkan siswa?"
+        description={
+          <>
+            <strong className="text-ink">{confirmToggle?.full_name}</strong>{" "}
+            tidak akan bisa login dan absen. Riwayat kehadirannya tetap
+            tersimpan.
+          </>
+        }
+        confirmLabel="Ya, nonaktifkan"
+        danger
+      />
+      <ConfirmDialog
+        open={!!confirmReset}
+        onClose={() => setConfirmReset(null)}
+        onConfirm={() => {
+          const s = confirmReset;
+          setConfirmReset(null);
+          if (s) void doResetDevice(s);
+        }}
+        title="Reset HP terikat?"
+        description={
+          <>
+            HP terdaftar milik{" "}
+            <strong className="text-ink">{confirmReset?.full_name}</strong>{" "}
+            akan dilepas. Setelah ini siswa bisa absen dari HP baru.
+          </>
+        }
+        confirmLabel="Ya, reset"
+        danger
+      />
 
       <Modal
         open={modalOpen}

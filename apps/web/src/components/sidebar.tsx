@@ -19,23 +19,38 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAuth } from "@/lib/auth";
 import { roleLabel } from "@/lib/format";
 
-const NAV = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/siswa", label: "Siswa", icon: Users },
-  { href: "/guru", label: "Guru", icon: GraduationCap },
-  { href: "/kelas", label: "Kelas", icon: School },
-  { href: "/mapel", label: "Mata Pelajaran", icon: BookOpen },
-  { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
-  { href: "/semester", label: "Semester", icon: CalendarRange },
-  { href: "/sesi", label: "Sesi Absensi", icon: QrCode },
-  { href: "/izin", label: "Izin & Sakit", icon: FileCheck2 },
-  { href: "/laporan", label: "Laporan", icon: BarChart3 },
-  { href: "/pengaturan", label: "Pengaturan", icon: Settings },
+const NAV_GROUPS = [
+  {
+    label: "Harian",
+    items: [
+      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/sesi", label: "Sesi Absensi", icon: QrCode },
+      { href: "/izin", label: "Izin & Sakit", icon: FileCheck2 },
+    ],
+  },
+  {
+    label: "Data Sekolah",
+    items: [
+      { href: "/siswa", label: "Siswa", icon: Users },
+      { href: "/guru", label: "Guru", icon: GraduationCap },
+      { href: "/kelas", label: "Kelas", icon: School },
+      { href: "/mapel", label: "Mata Pelajaran", icon: BookOpen },
+      { href: "/jadwal", label: "Jadwal", icon: CalendarDays },
+      { href: "/semester", label: "Semester", icon: CalendarRange },
+    ],
+  },
+  {
+    label: "Laporan & Sistem",
+    items: [
+      { href: "/laporan", label: "Laporan", icon: BarChart3 },
+      { href: "/pengaturan", label: "Pengaturan", icon: Settings },
+    ],
+  },
 ];
 
 function Brand({ onClose }: { onClose?: () => void }) {
@@ -53,7 +68,7 @@ function Brand({ onClose }: { onClose?: () => void }) {
       {onClose && (
         <button
           onClick={onClose}
-          className="rounded-lg p-1 hover:bg-slate-100"
+          className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1 hover:bg-slate-100"
           aria-label="Tutup menu"
         >
           <X size={18} />
@@ -68,35 +83,55 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
   async function handleSignOut() {
+    setSignOutError(null);
     const error = await signOut();
     if (error) {
-      window.alert(`Gagal keluar: ${error}. Coba lagi.`);
+      setSignOutError(`Gagal keluar: ${error}. Coba lagi.`);
       return;
     }
     router.replace("/login");
   }
 
   const nav = (
-    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 pb-4">
-      {NAV.map(({ href, label, icon: Icon }) => (
-        <Link
-          key={href}
-          href={href}
-          onClick={() => setOpen(false)}
-          className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
-            isActive(href)
-              ? "bg-primary text-white shadow-sm"
-              : "text-slate-600 hover:bg-slate-100"
-          }`}
-        >
-          <Icon size={18} />
-          {label}
-        </Link>
+    <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 pb-4">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label}>
+          <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+            {group.label}
+          </p>
+          <div className="flex flex-col gap-1">
+            {group.items.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                onClick={() => setOpen(false)}
+                className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
+                  isActive(href)
+                    ? "bg-primary text-white shadow-sm"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <Icon size={18} />
+                {label}
+              </Link>
+            ))}
+          </div>
+        </div>
       ))}
     </nav>
   );
@@ -109,9 +144,14 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
       <p className="text-xs text-muted">
         {profile ? roleLabel[profile.role] : "\u00a0"}
       </p>
+      {signOutError && (
+        <p role="alert" className="mt-2 text-xs font-semibold text-red-700">
+          {signOutError}
+        </p>
+      )}
       <button
         onClick={handleSignOut}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+        className="mt-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-line px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
       >
         <LogOut size={16} /> Keluar
       </button>
@@ -120,7 +160,10 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen">
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-white lg:flex">
+      <aside
+        id="app-sidebar"
+        className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-white lg:flex"
+      >
         <Brand />
         {nav}
         {identity}
@@ -132,7 +175,13 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
             className="absolute inset-0 bg-slate-900/40"
             onClick={() => setOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white shadow-xl">
+          <aside
+            id="mobile-nav"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi"
+            className="absolute inset-y-0 left-0 flex w-72 flex-col bg-white shadow-xl"
+          >
             <Brand onClose={() => setOpen(false)} />
             {nav}
             {identity}
@@ -141,10 +190,15 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-3 lg:hidden">
+        <header
+          id="app-mobile-header"
+          className="sticky top-0 z-30 flex items-center gap-3 border-b border-line bg-white px-4 py-3 lg:hidden"
+        >
           <button
             onClick={() => setOpen(true)}
-            className="rounded-lg p-1.5 hover:bg-slate-100"
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+            className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 hover:bg-slate-100"
             aria-label="Buka menu"
           >
             <Menu size={20} />

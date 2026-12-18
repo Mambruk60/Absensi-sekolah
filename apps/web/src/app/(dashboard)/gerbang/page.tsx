@@ -98,6 +98,22 @@ export default function GateKioskPage() {
     };
   }, [loadSessions, profile, isStaff]);
 
+  // Latar (sidebar & header mobile) dibuat inert agar tidak terjangkau
+  // keyboard saat kios layar penuh tampil.
+  useEffect(() => {
+    const targets = ["app-sidebar", "app-mobile-header"]
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    targets.forEach((el) => {
+      (el as HTMLElement & { inert?: boolean }).inert = true;
+    });
+    return () => {
+      targets.forEach((el) => {
+        (el as HTMLElement & { inert?: boolean }).inert = false;
+      });
+    };
+  }, []);
+
   // Pilih sesi AKTIF yang sedang berjalan; jika tidak ada, sesi aktif terdekat.
   const chosen = useMemo(() => {
     const activeSessions = sessions.filter((s) => s.is_active);
@@ -152,7 +168,8 @@ export default function GateKioskPage() {
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-gradient-to-br from-primary to-primary-dark p-6 text-white">
-      <header className="flex w-full items-center justify-between">
+      <h1 className="sr-only">Kios Gerbang Absensi</h1>
+      <div className="flex w-full items-center justify-between">
         <Link
           href="/sesi"
           className="rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white/90 transition hover:bg-white/20"
@@ -178,9 +195,9 @@ export default function GateKioskPage() {
         >
           <Expand size={18} />
         </button>
-      </header>
+      </div>
 
-      <main className="flex w-full max-w-xl flex-col items-center gap-5 py-6">
+      <div className="flex w-full max-w-xl flex-col items-center gap-5 py-6">
         {!ready ? (
           <Spinner />
         ) : holiday ? (
@@ -264,11 +281,11 @@ export default function GateKioskPage() {
             )}
           </>
         )}
-      </main>
+      </div>
 
-      <footer className="pb-2 text-center text-xs text-white/85">
+      <div className="pb-2 text-center text-xs text-white/85">
         Absensi Sekolah • Kios Gerbang
-      </footer>
+      </div>
     </div>
   );
 }

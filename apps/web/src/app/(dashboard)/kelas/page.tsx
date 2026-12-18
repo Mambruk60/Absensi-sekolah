@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -43,6 +44,7 @@ export default function ClassesPage() {
   const [editing, setEditing] = useState<ClassWithMeta | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<ClassWithMeta | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const classes = useAsync(async () => {
@@ -122,8 +124,7 @@ export default function ClassesPage() {
     }
   }
 
-  async function remove(row: ClassWithMeta) {
-    if (!window.confirm(`Hapus kelas ${row.name}? Anggota kelas akan dilepas.`)) return;
+  async function doRemove(row: ClassWithMeta) {
     const { data: deleted, error } = await supabase
       .from("classes")
       .delete()
@@ -190,15 +191,15 @@ export default function ClassesPage() {
                 <div className="flex gap-1">
                   <button
                     onClick={() => openEdit(row)}
-                    className="rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-primary"
-                    aria-label="Ubah"
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-primary"
+                    aria-label={`Ubah kelas ${row.name}`}
                   >
                     <Pencil size={15} />
                   </button>
                   <button
-                    onClick={() => remove(row)}
-                    className="rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-alfa"
-                    aria-label="Hapus"
+                    onClick={() => setConfirmDelete(row)}
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted hover:bg-slate-100 hover:text-alfa"
+                    aria-label={`Hapus kelas ${row.name}`}
                   >
                     <Trash2 size={15} />
                   </button>
@@ -217,6 +218,28 @@ export default function ClassesPage() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const row = confirmDelete;
+          setConfirmDelete(null);
+          if (row) void doRemove(row);
+        }}
+        title="Hapus kelas?"
+        description={
+          <>
+            Kelas{" "}
+            <strong className="text-ink">{confirmDelete?.name}</strong> (
+            {confirmDelete?.class_members?.[0]?.count ?? 0} siswa) akan
+            dihapus dan anggotanya akan lepas dari kelas. Riwayat sesi yang
+            sudah berjalan tetap tersimpan.
+          </>
+        }
+        confirmLabel="Ya, hapus kelas"
+        danger
+      />
 
       <Modal
         open={modalOpen}
