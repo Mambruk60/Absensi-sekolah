@@ -108,7 +108,10 @@ Deno.serve(async (req) => {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
     return fail("NO_GPS", "Lokasi tidak terbaca. Aktifkan GPS lalu coba lagi.");
   }
-  if (accuracy > MAX_ACCURACY_M) {
+  if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return fail("GPS_INVALID", "Koordinat GPS tidak valid.");
+  }
+  if (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > MAX_ACCURACY_M) {
     return fail("GPS_INACCURATE", "Akurasi GPS terlalu rendah. Tunggu sinyal membaik.");
   }
 
@@ -129,6 +132,13 @@ Deno.serve(async (req) => {
   }
   if (!profile.is_active) {
     return fail("INACTIVE", "Akun dinonaktifkan", 403);
+  }
+  if (profile.role !== "siswa") {
+    return fail(
+      "FORBIDDEN_ROLE",
+      "Akun staf tidak bisa absen lewat QR. Absensi staf dicatat manual oleh admin.",
+      403
+    );
   }
 
   const { data: school } = await admin
@@ -152,7 +162,7 @@ Deno.serve(async (req) => {
   const { data: tokenRows } = await admin
     .from("session_tokens")
     .select(
-      "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, starts_at, ends_at, is_active)"
+      "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, direction, class_id, starts_at, ends_at, is_active)"
     )
     .or(`token.eq.${token},prev_token.eq.${token}`)
     .limit(1);
@@ -168,8 +178,26 @@ Deno.serve(async (req) => {
   if (session.school_id !== profile.school_id) {
     return fail("WRONG_SCHOOL", "QR bukan untuk sekolahmu", 403);
   }
-  if (!session.is_active || nowIso < session.starts_at || nowIso > session.ends_at) {
+  const nowMs = Date.now();
+  if (
+    !session.is_active ||
+    nowMs < Date.parse(session.starts_at) ||
+    nowMs > Date.parse(session.ends_at)
+  ) {
     return fail("SESSION_CLOSED", "Sesi absensi sudah berakhir");
+  }
+
+  // Sesi mapel hanya untuk anggota kelas tersebut.
+  if (session.type === "mapel" && session.class_id) {
+    const { data: membership } = await admin
+      .from("class_members")
+      .select("id")
+      .eq("class_id", session.class_id)
+      .eq("student_id", userId)
+      .maybeSingle();
+    if (!membership) {
+      return fail("NOT_MEMBER", "Kamu bukan anggota kelas untuk sesi ini", 403);
+    }
   }
 
   // ---------- Geofence ----------
@@ -213,16 +241,29 @@ Deno.serve(async (req) => {
 
   // ---------- Status hadir / terlambat ----------
   let status: "hadir" | "terlambat" = "hadir";
-  if (session.type === "gerbang" && session.label.toLowerCase().includes("masuk")) {
+  if (session.type === "gerbang" && session.direction === "masuk") {
     const current = localTime(school.timezone);
     const late = school.checkin_late.slice(0, 5); // "07:15"
     if (current > late) status = "terlambat";
   }
 
   // ---------- Upload selfie ----------
-  const date = new Date().toISOString().slice(0, 10);
+  const date = new Intl.DateTimeFormat("en-CA", {
+    timeZone: school.timezone,
+  }).format(new Date());
   const path = `${profile.school_id}/${userId}/${date}-${crypto.randomUUID()}.jpg`;
-  const bytes = Uint8Array.from(atob(selfieBase64), (c) => c.charCodeAt(0));
+
+  let bytes: Uint8Array;
+  try {
+    bytes = Uint8Array.from(atob(selfieBase64), (c) => c.charCodeAt(0));
+  } catch {
+    return fail("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
+  }
+  const isJpeg =
+    bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  if (!isJpeg || bytes.length < 100) {
+    return fail("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
+  }
 
   const { error: uploadError } = await admin.storage
     .from("selfies")
@@ -245,6 +286,8 @@ Deno.serve(async (req) => {
   });
 
   if (insertError) {
+    // Jangan tinggalkan selfie yatim di storage.
+    await admin.storage.from("selfies").remove([path]);
     if (insertError.code === "23505") {
       return fail("ALREADY", "Kamu sudah absen di sesi ini");
     }

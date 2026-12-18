@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
 
   const { data: caller } = await admin
     .from("profiles")
-    .select("role, school_id")
+    .select("role, school_id, is_active")
     .eq("id", userData.user.id)
     .single();
 
@@ -56,6 +56,9 @@ Deno.serve(async (req) => {
       { ok: false, message: "Hanya admin sekolah yang boleh membuat akun" },
       403
     );
+  }
+  if (!caller.is_active) {
+    return json({ ok: false, message: "Akun admin dinonaktifkan" }, 403);
   }
 
   let body: Record<string, unknown>;
@@ -69,6 +72,12 @@ Deno.serve(async (req) => {
   const password = String(body.password ?? "");
   const fullName = String(body.full_name ?? "").trim();
   const role = body.role === "guru" ? "guru" : "siswa";
+  const cleanStr = (v: unknown): string | null =>
+    typeof v === "string" && v.trim() ? v.trim() : null;
+  const nis = cleanStr(body.nis);
+  const nip = cleanStr(body.nip);
+  const phone = cleanStr(body.phone);
+  const classId = cleanStr(body.class_id);
 
   if (!email || !email.includes("@")) {
     return json({ ok: false, message: "Email tidak valid" }, 400);
@@ -78,6 +87,50 @@ Deno.serve(async (req) => {
   }
   if (!fullName) {
     return json({ ok: false, message: "Nama wajib diisi" }, 400);
+  }
+
+  // Validasi kelas & keunikan NIS/NIP SEBELUM membuat akun auth.
+  if (classId) {
+    if (role !== "siswa") {
+      return json(
+        { ok: false, message: "class_id hanya untuk akun siswa" },
+        400
+      );
+    }
+    const { data: cls } = await admin
+      .from("classes")
+      .select("id, school_id")
+      .eq("id", classId)
+      .eq("school_id", caller.school_id)
+      .maybeSingle();
+    if (!cls) {
+      return json(
+        { ok: false, message: "Kelas tidak ditemukan di sekolahmu" },
+        400
+      );
+    }
+  }
+  if (nis) {
+    const { data: dup } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("school_id", caller.school_id)
+      .eq("nis", nis)
+      .maybeSingle();
+    if (dup) {
+      return json({ ok: false, message: "NIS sudah dipakai siswa lain" }, 400);
+    }
+  }
+  if (nip) {
+    const { data: dup } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("school_id", caller.school_id)
+      .eq("nip", nip)
+      .maybeSingle();
+    if (dup) {
+      return json({ ok: false, message: "NIP sudah dipakai guru lain" }, 400);
+    }
   }
 
   const { data: created, error } = await admin.auth.admin.createUser({
@@ -96,26 +149,50 @@ Deno.serve(async (req) => {
 
   const uid = created.user.id;
 
-  const { error: profileError } = await admin
+  const rollback = async () => {
+    await admin.auth.admin.deleteUser(uid);
+  };
+
+  const { data: updatedRows, error: profileError } = await admin
     .from("profiles")
     .update({
       role,
       school_id: caller.school_id,
       full_name: fullName,
-      nis: (body.nis as string | null) ?? null,
-      nip: (body.nip as string | null) ?? null,
-      phone: (body.phone as string | null) ?? null,
+      nis,
+      nip,
+      phone,
     })
-    .eq("id", uid);
+    .eq("id", uid)
+    .select("id");
 
-  if (profileError) {
-    return json({ ok: false, message: profileError.message }, 500);
+  if (profileError || !updatedRows || updatedRows.length === 0) {
+    await rollback();
+    return json(
+      {
+        ok: false,
+        message:
+          profileError?.message ??
+          "Gagal mengisi profil akun. Pembuatan akun dibatalkan.",
+      },
+      500
+    );
   }
 
-  if (body.class_id) {
-    await admin
+  if (classId) {
+    const { error: memberError } = await admin
       .from("class_members")
-      .insert({ class_id: body.class_id as string, student_id: uid });
+      .insert({ class_id: classId, student_id: uid });
+    if (memberError) {
+      await rollback();
+      return json(
+        {
+          ok: false,
+          message: `Gagal menempatkan siswa di kelas: ${memberError.message}. Pembuatan akun dibatalkan.`,
+        },
+        500
+      );
+    }
   }
 
   return json({ ok: true, id: uid });
