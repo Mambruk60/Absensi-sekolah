@@ -17,6 +17,7 @@ import {
 } from "@/components/ui";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
+import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import type { AttendanceSession, ClassRow, Subject } from "@/lib/types";
 
@@ -31,6 +32,7 @@ function toLocalInput(d: Date) {
 }
 
 export default function SessionsPage() {
+  const { profile } = useAuth();
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
@@ -71,6 +73,7 @@ export default function SessionsPage() {
     setBusy(true);
     setMessage(null);
     try {
+      if (!profile?.school_id) throw new Error("Profil sekolah tidak ditemukan");
       if (type === "mapel" && (!classId || !subjectId)) {
         throw new Error("Pilih kelas dan mata pelajaran");
       }
@@ -82,10 +85,12 @@ export default function SessionsPage() {
               (classes.data ?? []).find((c) => c.id === classId)?.name ?? ""
             }`);
       const { error } = await supabase.from("attendance_sessions").insert({
+        school_id: profile.school_id,
         type,
         label: finalLabel,
         class_id: type === "mapel" ? classId : null,
         subject_id: type === "mapel" ? subjectId : null,
+        teacher_id: type === "mapel" ? profile.id : null,
         starts_at: new Date(starts).toISOString(),
         ends_at: new Date(ends).toISOString(),
       });
