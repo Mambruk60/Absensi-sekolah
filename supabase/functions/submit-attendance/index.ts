@@ -188,7 +188,7 @@ Deno.serve(async (req) => {
   }
   const nowIso = new Date().toISOString();
   const tokenSelect =
-    "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, direction, class_id, starts_at, ends_at, is_active)";
+    "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, direction, class_id, class_ids, starts_at, ends_at, is_active)";
   const tokenQuery = admin.from("session_tokens").select(tokenSelect);
   const { data: tokenRows } = isShortCode
     ? await tokenQuery.eq("short_code", token).limit(1)
@@ -215,12 +215,18 @@ Deno.serve(async (req) => {
     return await reject("SESSION_CLOSED", "Sesi absensi sudah berakhir");
   }
 
-  // Sesi mapel hanya untuk anggota kelas tersebut.
-  if (session.type === "mapel" && session.class_id) {
+  // Sesi mapel hanya untuk anggota salah satu kelas yang digabung.
+  const sessionClassIds: string[] =
+    Array.isArray(session.class_ids) && session.class_ids.length > 0
+      ? session.class_ids
+      : session.class_id
+        ? [session.class_id]
+        : [];
+  if (session.type === "mapel" && sessionClassIds.length > 0) {
     const { data: membership } = await admin
       .from("class_members")
       .select("id")
-      .eq("class_id", session.class_id)
+      .in("class_id", sessionClassIds)
       .eq("student_id", userId)
       .maybeSingle();
     if (!membership) {

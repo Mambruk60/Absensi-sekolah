@@ -49,6 +49,18 @@ type SessionWithSchedule = AttendanceSession & {
   schedules?: { start_time: string; end_time: string } | null;
 };
 
+/** Semua kelas pada sesi (array baru, atau fallback kelas utama). */
+function sessionClassIdsOf(
+  row: { class_ids?: string[] | null; class_id: string | null } | null | undefined
+): string[] {
+  if (!row) return [];
+  return row.class_ids && row.class_ids.length > 0
+    ? row.class_ids
+    : row.class_id
+      ? [row.class_id]
+      : [];
+}
+
 /** Instan mulai terjadwal dari jadwal pelajaran (dalam TZ sekolah). */
 function scheduledStartMsOf(s: SessionWithSchedule): number {
   if (s.schedule_id && s.schedules?.start_time) {
@@ -171,16 +183,16 @@ export default function SessionDetailPage() {
   }, [sessionId, tick]);
 
   const members = useAsync(async () => {
-    const classId = session.data?.class_id;
-    if (!classId) return [] as MemberRow[];
+    const ids = sessionClassIdsOf(session.data);
+    if (ids.length === 0) return [] as MemberRow[];
     const { data, error } = await supabase
       .from("class_members")
       .select("student_id, profiles(full_name, nis)")
-      .eq("class_id", classId)
+      .in("class_id", ids)
       .order("student_id");
     if (error) throw new Error(error.message);
     return (data ?? []) as unknown as MemberRow[];
-  }, [session.data?.class_id]);
+  }, [session.data?.class_id, session.data?.class_ids]);
 
   // Token QR: dibuat ulang tiap 30 detik HANYA selama sesi aktif & dalam
   // jendela waktu. Lewat RPC agar token lama disimpan sebagai prev_token.
@@ -473,11 +485,12 @@ export default function SessionDetailPage() {
       let missing = 0;
       let total = 0;
       let izinCount = 0;
-      if (row.type === "mapel" && row.class_id) {
+      const classIds = sessionClassIdsOf(row);
+      if (row.type === "mapel" && classIds.length > 0) {
         const { data: freshMembers, error: memError } = await supabase
           .from("class_members")
           .select("student_id")
-          .eq("class_id", row.class_id);
+          .in("class_id", classIds);
         if (memError) throw new Error(memError.message);
         total = freshMembers?.length ?? 0;
         const missingIds = (freshMembers ?? [])
@@ -527,11 +540,12 @@ export default function SessionDetailPage() {
         marked_by: userData.user?.id,
       });
 
-      if (row.type === "mapel" && row.class_id) {
+      const closeClassIds = sessionClassIdsOf(row);
+      if (row.type === "mapel" && closeClassIds.length > 0) {
         const { data: freshMembers, error: memError } = await supabase
           .from("class_members")
           .select("student_id")
-          .eq("class_id", row.class_id);
+          .in("class_id", closeClassIds);
         if (memError) throw new Error(memError.message);
         const missingIds = (freshMembers ?? [])
           .map((m) => m.student_id as string)
@@ -726,6 +740,9 @@ export default function SessionDetailPage() {
           </Link>
           <h1 className="text-xl font-extrabold sm:text-2xl">{row.label}</h1>
           <p className="mt-1 text-sm text-muted">
+            {sessionClassIdsOf(row).length > 1
+              ? `Gabungan ${sessionClassIdsOf(row).length} kelas • `
+              : ""}
             {fmtDate(row.session_date)} • {fmtTime(row.starts_at)} -{" "}
             {fmtTime(row.ends_at)} •{" "}
             {!row.is_active ? (

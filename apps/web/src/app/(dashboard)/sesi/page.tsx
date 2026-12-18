@@ -49,7 +49,7 @@ export default function SessionsPage() {
   const now = new Date();
   const [type, setType] = useState<"mapel" | "gerbang">("mapel");
   const [label, setLabel] = useState("");
-  const [classId, setClassId] = useState("");
+  const [classIds, setClassIds] = useState<string[]>([]);
   const [subjectId, setSubjectId] = useState("");
   const [starts, setStarts] = useState(toLocalInput(now));
   const [ends, setEnds] = useState(toLocalInput(new Date(now.getTime() + 15 * 60000)));
@@ -102,8 +102,8 @@ export default function SessionsPage() {
     setMessage(null);
     try {
       if (!profile?.school_id) throw new Error("Profil sekolah tidak ditemukan");
-      if (type === "mapel" && (!classId || !subjectId)) {
-        throw new Error("Pilih kelas dan mata pelajaran");
+      if (type === "mapel" && (classIds.length === 0 || !subjectId)) {
+        throw new Error("Pilih minimal satu kelas dan mata pelajaran");
       }
       const startsAt = jakartaWallTimeToDate(starts);
       const endsAt = jakartaWallTimeToDate(ends);
@@ -118,7 +118,7 @@ export default function SessionsPage() {
         (type === "gerbang"
           ? "Gerbang"
           : `${(subjects.data ?? []).find((s) => s.id === subjectId)?.name ?? "Mapel"} - ${
-              (classes.data ?? []).find((c) => c.id === classId)?.name ?? ""
+              (classes.data ?? []).find((c) => c.id === classIds[0])?.name ?? ""
             }`);
       const { error } = await supabase.from("attendance_sessions").insert({
         school_id: profile.school_id,
@@ -130,7 +130,8 @@ export default function SessionsPage() {
               ? "pulang"
               : "masuk"
             : null,
-        class_id: type === "mapel" ? classId : null,
+        class_id: type === "mapel" ? classIds[0] ?? null : null,
+        class_ids: type === "mapel" ? classIds : null,
         subject_id: type === "mapel" ? subjectId : null,
         teacher_id: type === "mapel" ? profile.id : null,
         session_date: starts.slice(0, 10),
@@ -326,19 +327,39 @@ export default function SessionsPage() {
 
           {type === "mapel" && (
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Kelas">
-                <select
-                  className={inputClass}
-                  value={classId}
-                  onChange={(e) => setClassId(e.target.value)}
-                >
-                  <option value="">- Pilih -</option>
+              <Field label="Kelas (bisa lebih dari satu)">
+                <div className="max-h-44 overflow-y-auto rounded-xl border border-line">
                   {(classes.data ?? []).map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <label
+                      key={c.id}
+                      className="flex min-h-[40px] cursor-pointer items-center gap-2 border-b border-line/60 px-3 py-1.5 text-sm last:border-0 hover:bg-slate-50"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={classIds.includes(c.id)}
+                        onChange={(e) =>
+                          setClassIds(
+                            e.target.checked
+                              ? [...classIds, c.id]
+                              : classIds.filter((id) => id !== c.id)
+                          )
+                        }
+                        className="h-4 w-4"
+                      />
                       {c.name}
-                    </option>
+                    </label>
                   ))}
-                </select>
+                  {(classes.data ?? []).length === 0 && (
+                    <p className="px-3 py-2 text-xs text-muted">
+                      Belum ada kelas.
+                    </p>
+                  )}
+                </div>
+                {classIds.length > 1 && (
+                  <p className="mt-1 text-xs text-muted">
+                    Sesi gabungan {classIds.length} kelas.
+                  </p>
+                )}
               </Field>
               <Field label="Mata Pelajaran">
                 <select

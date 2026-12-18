@@ -53,6 +53,7 @@ export interface AttendanceSession {
   type: "gerbang" | "mapel";
   label: string;
   class_id: string | null;
+  class_ids?: string[] | null;
   subject_id: string | null;
   teacher_id: string | null;
   semester_id?: string | null;

@@ -34,14 +34,31 @@ final _todaySessionsProvider =
   ];
 
   if (classIds.isNotEmpty) {
+    const selectFields = 'id, label, type, direction, starts_at, ends_at';
     final classRows = await client
         .from('attendance_sessions')
-        .select('id, label, type, direction, starts_at, ends_at')
+        .select(selectFields)
         .eq('session_date', today)
         .eq('type', 'mapel')
         .inFilter('class_id', classIds)
         .order('starts_at');
-    all.addAll((classRows as List).cast<Map<String, dynamic>>());
+    // Sesi gabungan: siswa anggota kelas mana pun di class_ids.
+    final combinedRows = await client
+        .from('attendance_sessions')
+        .select(selectFields)
+        .eq('session_date', today)
+        .eq('type', 'mapel')
+        .overlaps('class_ids', classIds)
+        .order('starts_at');
+    final byId = <String, Map<String, dynamic>>{};
+    for (final r in [
+      ...(classRows as List),
+      ...(combinedRows as List),
+    ]) {
+      final row = r as Map<String, dynamic>;
+      byId[row['id'] as String] = row;
+    }
+    all.addAll(byId.values);
   }
 
   all.sort((a, b) =>
