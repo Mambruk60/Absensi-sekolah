@@ -151,7 +151,10 @@ export function Modal({
 
     const timer = window.setTimeout(() => {
       const list = focusable();
-      (list[0] ?? panel)?.focus();
+      const field = list.find((el) =>
+        ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName)
+      );
+      (field ?? list[0] ?? panel)?.focus();
     }, 0);
 
     const onKey = (e: KeyboardEvent) => {
