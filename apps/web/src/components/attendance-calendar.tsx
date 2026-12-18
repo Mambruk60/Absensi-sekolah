@@ -1,15 +1,6 @@
 "use client";
 
 import {
-  addMonths,
-  endOfMonth,
-  format,
-  getISODay,
-  startOfMonth,
-  subMonths,
-} from "date-fns";
-import { id as idLocale } from "date-fns/locale";
-import {
   CalendarRange,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +11,12 @@ import { useMemo, useState } from "react";
 
 import { Card, EmptyState, Notice, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
-import { fmtTime } from "@/lib/format";
+import {
+  fmtTime,
+  jakartaAddDaysKey,
+  jakartaDateKey,
+  jakartaFullDayLabel,
+} from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 
@@ -56,14 +52,22 @@ interface ScheduleInfo {
 export function AttendanceCalendar() {
   const { profile } = useAuth();
   const isAdmin = profile?.role === "admin";
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  // Bulan disimpan sebagai kunci "yyyy-MM" zona sekolah, bukan objek Date
+  // lokal, agar sel kalender selalu cocok dengan session_date di database.
+  const [monthKey, setMonthKey] = useState(() =>
+    jakartaDateKey().slice(0, 7)
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const [holidayName, setHolidayName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
+  const [year, month1] = monthKey.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(year, month1, 0)).getUTCDate();
+  const pad = (n: number) => String(n).padStart(2, "0");
+
   const data = useAsync(async () => {
-    const first = format(startOfMonth(month), "yyyy-MM-dd");
-    const last = format(endOfMonth(month), "yyyy-MM-dd");
+    const first = `${monthKey}-01`;
+    const last = `${monthKey}-${pad(daysInMonth)}`;
 
     const { data: semester } = await supabase
       .from("semesters")
@@ -98,7 +102,7 @@ export function AttendanceCalendar() {
       sessions: (sessions.data ?? []) as DaySession[],
       schedules: (schedules.data ?? []) as ScheduleInfo[],
     };
-  }, [format(month, "yyyy-MM")]);
+  }, [monthKey]);
 
   const holidaysByDate = useMemo(() => {
     const map = new Map<string, Holiday>();
@@ -125,16 +129,17 @@ export function AttendanceCalendar() {
   }, [data.data]);
 
   const days = useMemo(() => {
-    const first = startOfMonth(month);
-    const last = endOfMonth(month);
-    const leading = getISODay(first) - 1;
-    const cells: (Date | null)[] = Array.from({ length: leading }, () => null);
-    for (let d = 1; d <= last.getDate(); d++) {
-      cells.push(new Date(month.getFullYear(), month.getMonth(), d));
+    const leading = (new Date(Date.UTC(year, month1 - 1, 1)).getUTCDay() + 6) % 7;
+    const cells: (string | null)[] = Array.from(
+      { length: leading },
+      () => null
+    );
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push(`${monthKey}-${pad(d)}`);
     }
     while (cells.length % 7 !== 0) cells.push(null);
     return cells;
-  }, [month]);
+  }, [monthKey, year, month1, daysInMonth]);
 
   async function addHoliday(date: string) {
     if (!holidayName.trim()) {
@@ -160,7 +165,12 @@ export function AttendanceCalendar() {
 
   const selectedSessions = selected ? sessionsByDate.get(selected) ?? [] : [];
   const selectedHoliday = selected ? holidaysByDate.get(selected) : undefined;
-  const selectedDate = selected ? new Date(`${selected}T00:00:00`) : null;
+
+  const monthLabel = new Intl.DateTimeFormat("id-ID", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(Date.UTC(year, month1 - 1, 15)));
 
   return (
     <div className="space-y-4">
@@ -182,17 +192,23 @@ export function AttendanceCalendar() {
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setMonth(subMonths(month, 1))}
+            onClick={() =>
+              setMonthKey(jakartaAddDaysKey(`${monthKey}-01`, -1).slice(0, 7))
+            }
             className="rounded-lg border border-line p-2 hover:bg-slate-50"
             aria-label="Bulan sebelumnya"
           >
             <ChevronLeft size={16} />
           </button>
           <span className="min-w-[130px] text-center text-sm font-bold">
-            {format(month, "MMMM yyyy", { locale: idLocale })}
+            {monthLabel}
           </span>
           <button
-            onClick={() => setMonth(addMonths(month, 1))}
+            onClick={() =>
+              setMonthKey(
+                jakartaAddDaysKey(`${monthKey}-${pad(daysInMonth)}`, 1).slice(0, 7)
+              )
+            }
             className="rounded-lg border border-line p-2 hover:bg-slate-50"
             aria-label="Bulan berikutnya"
           >
@@ -218,12 +234,19 @@ export function AttendanceCalendar() {
               ))}
             </div>
             <div className="mt-1 grid grid-cols-7 gap-1">
-              {days.map((day, index) => {
-                if (!day) return <div key={`empty-${index}`} />;
-                const dateStr = format(day, "yyyy-MM-dd");
+              {days.map((dateStr, index) => {
+                if (!dateStr) return <div key={`empty-${index}`} />;
+                const dayNum = Number(dateStr.slice(8, 10));
+                const dow =
+                  (new Date(
+                    Date.UTC(year, month1 - 1, dayNum)
+                  ).getUTCDay() +
+                    6) %
+                    7 +
+                  1;
                 const holiday = holidaysByDate.get(dateStr);
                 const daySessions = sessionsByDate.get(dateStr) ?? [];
-                const scheduleCount = scheduleCountByDow.get(getISODay(day)) ?? 0;
+                const scheduleCount = scheduleCountByDow.get(dow) ?? 0;
                 const isSelected = selected === dateStr;
                 return (
                   <button
@@ -238,7 +261,7 @@ export function AttendanceCalendar() {
                     }`}
                   >
                     <span className={`font-bold ${holiday ? "text-alfa" : ""}`}>
-                      {day.getDate()}
+                      {dayNum}
                     </span>
                     {holiday && (
                       <span className="line-clamp-1 w-full text-[10px] font-semibold text-alfa">
@@ -261,11 +284,11 @@ export function AttendanceCalendar() {
             </div>
           </Card>
 
-          {selected && selectedDate && (
+          {selected && (
             <Card>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold">
-                  {format(selectedDate, "EEEE, d MMMM yyyy", { locale: idLocale })}
+                  {jakartaFullDayLabel(selected)}
                 </h3>
                 {selectedHoliday ? (
                   <span className="flex items-center gap-2">

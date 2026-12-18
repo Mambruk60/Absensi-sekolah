@@ -105,6 +105,25 @@ export function jakartaClockHms(input: Date = new Date()): string {
   return clockHmsFmt.format(input);
 }
 
+/**
+ * Ubah nilai input datetime-local ("yyyy-MM-ddTHH:mm") yang ditulis guru
+ * sebagai jam dinding WIB menjadi instan UTC yang benar.
+ * Indonesia tidak mengenal DST dan WIB = UTC+7 tetap.
+ */
+export function jakartaWallTimeToDate(value: string): Date {
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return new Date(value);
+  const [, y, mo, d, h, mi] = m.map(Number) as unknown as [
+    string,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  return new Date(Date.UTC(y, mo - 1, d, h - 7, mi));
+}
+
 export const fmtDate = (value?: string | null) => safeFormat(dateFmt, value);
 
 export const fmtDateTime = (value?: string | null) =>

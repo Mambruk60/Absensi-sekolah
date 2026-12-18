@@ -1,14 +1,18 @@
 "use client";
 
-import { format } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
 import { Clock4, DoorOpen, Expand } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "react-qr-code";
 
 import { Notice, Spinner } from "@/components/ui";
-import { fmtTime } from "@/lib/format";
+import { useAuth } from "@/lib/auth";
+import {
+  fmtTime,
+  jakartaClockHms,
+  jakartaDateKey,
+  jakartaFullDayLabel,
+} from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 
 const ROTATE_MS = 30_000;
@@ -27,6 +31,8 @@ interface GateSession {
  * Sesi hari ini disiapkan otomatis; token QR berganti tiap 30 detik.
  */
 export default function GateKioskPage() {
+  const { profile } = useAuth();
+  const isStaff = profile?.role === "admin" || profile?.role === "guru";
   const [now, setNow] = useState(() => new Date());
   const [sessions, setSessions] = useState<GateSession[]>([]);
   const [holiday, setHoliday] = useState<string | null>(null);
@@ -43,58 +49,75 @@ export default function GateKioskPage() {
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    (async () => {
-      const today = format(new Date(), "yyyy-MM-dd");
-      const { data: holidayRow } = await supabase
-        .from("holidays")
-        .select("name")
-        .eq("date", today)
-        .maybeSingle();
-      if (!active) return;
-      if (holidayRow) {
-        setHoliday(holidayRow.name as string);
-        setReady(true);
-        return;
-      }
-
-      const { error: ensureError } = await supabase.rpc("ensure_sessions_for_date");
-      if (ensureError) {
-        setError(ensureError.message);
-        setReady(true);
-        return;
-      }
-
-      const { data, error: listError } = await supabase
-        .from("attendance_sessions")
-        .select("id, label, direction, starts_at, ends_at, is_active")
-        .eq("session_date", today)
-        .eq("type", "gerbang")
-        .order("starts_at");
-      if (!active) return;
-      if (listError) setError(listError.message);
-      setSessions((data ?? []) as GateSession[]);
+  const loadSessions = useCallback(async () => {
+    const today = jakartaDateKey();
+    const { data: holidayRow } = await supabase
+      .from("holidays")
+      .select("name")
+      .eq("date", today)
+      .maybeSingle();
+    setHoliday(holidayRow ? (holidayRow.name as string) : null);
+    if (holidayRow) {
+      setSessions([]);
       setReady(true);
-    })();
-    return () => {
-      active = false;
-    };
-  }, []);
+      return;
+    }
 
-  // Pilih sesi yang sedang berjalan; jika tidak ada, sesi terdekat.
+    // Tanggal dikirim eksplisit dalam zona waktu sekolah (bukan default UTC DB).
+    let ensureErrorMessage: string | null = null;
+    if (isStaff) {
+      const { error: ensureError } = await supabase.rpc(
+        "ensure_sessions_for_date",
+        { p_date: today }
+      );
+      if (ensureError) ensureErrorMessage = ensureError.message;
+    }
+
+    const { data, error: listError } = await supabase
+      .from("attendance_sessions")
+      .select("id, label, direction, starts_at, ends_at, is_active")
+      .eq("session_date", today)
+      .eq("type", "gerbang")
+      .order("starts_at");
+    // Sesi yang tetap terdaftar ditampilkan walau ensure gagal sesaat.
+    setError(listError?.message ?? ensureErrorMessage);
+    setSessions((data ?? []) as GateSession[]);
+    setReady(true);
+  }, [isStaff]);
+
+  useEffect(() => {
+    loadSessions();
+    const interval = setInterval(loadSessions, 30_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") loadSessions();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loadSessions, profile, isStaff]);
+
+  // Pilih sesi AKTIF yang sedang berjalan; jika tidak ada, sesi aktif terdekat.
   const chosen = useMemo(() => {
-    if (sessions.length === 0) return null;
+    const activeSessions = sessions.filter((s) => s.is_active);
+    if (activeSessions.length === 0) return null;
     const t = now.getTime();
-    const active = sessions.find(
+    const active = activeSessions.find(
       (s) => new Date(s.starts_at).getTime() <= t && new Date(s.ends_at).getTime() >= t
     );
     if (active) return active;
     return (
-      sessions.find((s) => new Date(s.starts_at).getTime() > t) ??
-      sessions[sessions.length - 1]
+      activeSessions.find((s) => new Date(s.starts_at).getTime() > t) ??
+      activeSessions[activeSessions.length - 1]
     );
   }, [sessions, now]);
+
+  // Token milik sesi sebelumnya tidak boleh tampil sesaat di sesi baru.
+  const chosenId = chosen?.id;
+  useEffect(() => {
+    setToken("");
+  }, [chosenId]);
 
   const windowState = useMemo(() => {
     if (!chosen) return "closed" as const;
@@ -124,8 +147,8 @@ export default function GateKioskPage() {
     return () => clearInterval(interval);
   }, [rotate, chosen, windowState]);
 
-  const clock = format(now, "HH:mm:ss");
-  const dateLabel = format(now, "EEEE, d MMMM yyyy", { locale: idLocale });
+  const clock = jakartaClockHms(now);
+  const dateLabel = jakartaFullDayLabel(now);
 
   return (
     <div className="fixed inset-0 z-40 flex flex-col items-center justify-between overflow-y-auto bg-gradient-to-br from-primary to-primary-dark p-6 text-white">
@@ -141,7 +164,15 @@ export default function GateKioskPage() {
           <p className="font-mono text-3xl font-extrabold tabular-nums">{clock}</p>
         </div>
         <button
-          onClick={() => document.documentElement.requestFullscreen?.()}
+          onClick={() => {
+            void (async () => {
+              try {
+                await document.documentElement.requestFullscreen?.();
+              } catch {
+                // Browser menolak fullscreen - abaikan.
+              }
+            })();
+          }}
           className="rounded-xl bg-white/10 p-2.5 text-white/90 transition hover:bg-white/20"
           aria-label="Layar penuh"
         >
@@ -154,13 +185,19 @@ export default function GateKioskPage() {
           <Spinner />
         ) : holiday ? (
           <div className="rounded-3xl bg-white p-10 text-center text-slate-800 shadow-2xl">
-            <p className="text-3xl font-extrabold">🎉 Libur</p>
+            <p className="text-3xl font-extrabold">Libur</p>
             <p className="mt-2 text-lg font-semibold">{holiday}</p>
             <p className="mt-1 text-sm text-muted">Tidak ada absensi hari ini.</p>
           </div>
-        ) : error ? (
+        ) : error && !chosen ? (
           <div className="w-full">
             <Notice tone="error">Gagal menyiapkan sesi: {error}</Notice>
+            <button
+              onClick={loadSessions}
+              className="mt-4 w-full rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-primary"
+            >
+              Coba Lagi
+            </button>
           </div>
         ) : !chosen ? (
           <div className="rounded-3xl bg-white p-10 text-center text-slate-800 shadow-2xl">
@@ -171,6 +208,13 @@ export default function GateKioskPage() {
           </div>
         ) : (
           <>
+            {error && (
+              <div className="w-full">
+                <Notice tone="error">
+                  Peringatan: {error} — daftar sesi tetap ditampilkan.
+                </Notice>
+              </div>
+            )}
             <div className="flex items-center gap-2 rounded-full bg-white/15 px-5 py-2 backdrop-blur">
               <DoorOpen size={16} />
               <span className="text-sm font-bold">

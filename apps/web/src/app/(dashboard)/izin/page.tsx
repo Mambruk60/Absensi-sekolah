@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ExternalLink, FileCheck2, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import {
   Card,
@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import type { LeaveRequest } from "@/lib/types";
 
 type LeaveRow = LeaveRequest & {
-  profiles?: { full_name: string; nis: string | null } | null;
+  profiles?: { full_name: string; nis: string | null; school_id: string | null } | null;
 };
 
 const FILTERS = [
@@ -30,40 +30,71 @@ const FILTERS = [
 export default function LeavePage() {
   const [filter, setFilter] = useState<string>("pending");
   const [message, setMessage] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
+  // Filter status di server agar pengajuan pending lama tidak tertutup
+  // 100 baris terbaru berstatus lain.
   const leaves = useAsync(async () => {
-    const { data, error } = await supabase
+    let query = supabase
       .from("leave_requests")
-      .select("*, profiles!leave_requests_student_id_fkey(full_name, nis)")
-      .order("created_at", { ascending: false })
-      .limit(100);
+      .select("*, profiles!leave_requests_student_id_fkey(full_name, nis, school_id)")
+      .order("created_at", { ascending: false });
+    if (filter !== "all") query = query.eq("status", filter);
+    const { data, error } = await query.limit(100);
     if (error) throw new Error(error.message);
     return (data ?? []) as unknown as LeaveRow[];
-  });
+  }, [filter]);
 
-  const filtered = useMemo(() => {
-    const rows = leaves.data ?? [];
-    return filter === "all" ? rows : rows.filter((r) => r.status === filter);
-  }, [leaves.data, filter]);
+  const filtered = leaves.data ?? [];
 
   async function review(row: LeaveRow, status: "approved" | "rejected") {
-    const { data: userData } = await supabase.auth.getUser();
-    const { error } = await supabase
-      .from("leave_requests")
-      .update({
-        status,
-        reviewed_by: userData.user?.id ?? null,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq("id", row.id);
-    if (error) {
-      setMessage(error.message);
-      return;
+    if (busyId) return;
+    setBusyId(row.id);
+    setMessage(null);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) {
+        setMessage("Sesi login tidak ditemukan. Silakan login ulang.");
+        return;
+      }
+      const { data: updated, error } = await supabase
+        .from("leave_requests")
+        .update({
+          status,
+          reviewed_by: userData.user.id,
+          reviewed_at: new Date().toISOString(),
+        })
+        .eq("id", row.id)
+        .eq("status", "pending")
+        .select("id");
+      if (error) {
+        setMessage(error.message);
+        return;
+      }
+      if (!updated || updated.length === 0) {
+        setMessage(
+          "Pengajuan ini sudah diputuskan (mungkin oleh staf lain). Memuat ulang..."
+        );
+      }
+      leaves.reload();
+    } finally {
+      setBusyId(null);
     }
-    leaves.reload();
   }
 
-  async function openAttachment(path: string) {
+  async function openAttachment(row: LeaveRow) {
+    const path = row.attachment_path;
+    if (!path) return;
+    const segments = path.split("/");
+    const schoolId = row.profiles?.school_id;
+    if (
+      !schoolId ||
+      segments[0] !== schoolId ||
+      segments[1] !== row.student_id
+    ) {
+      setMessage("Lampiran tidak valid untuk pengajuan ini.");
+      return;
+    }
     const { data, error } = await supabase.storage
       .from("leave-attachments")
       .createSignedUrl(path, 120);
@@ -71,7 +102,7 @@ export default function LeavePage() {
       setMessage(error?.message ?? "Gagal membuka lampiran");
       return;
     }
-    window.open(data.signedUrl, "_blank");
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -145,7 +176,7 @@ export default function LeavePage() {
                 <div className="flex items-center gap-2">
                   {row.attachment_path && (
                     <button
-                      onClick={() => openAttachment(row.attachment_path!)}
+                      onClick={() => openAttachment(row)}
                       className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
                     >
                       <ExternalLink size={13} /> Surat
@@ -155,13 +186,15 @@ export default function LeavePage() {
                     <>
                       <button
                         onClick={() => review(row, "approved")}
-                        className="flex items-center gap-1.5 rounded-lg bg-hadir/10 px-3 py-1.5 text-xs font-bold text-hadir transition hover:bg-hadir/20"
+                        disabled={busyId !== null}
+                        className="flex items-center gap-1.5 rounded-lg bg-hadir/10 px-3 py-1.5 text-xs font-bold text-hadir transition hover:bg-hadir/20 disabled:opacity-50"
                       >
                         <Check size={13} /> Setujui
                       </button>
                       <button
                         onClick={() => review(row, "rejected")}
-                        className="flex items-center gap-1.5 rounded-lg bg-alfa/10 px-3 py-1.5 text-xs font-bold text-alfa transition hover:bg-alfa/20"
+                        disabled={busyId !== null}
+                        className="flex items-center gap-1.5 rounded-lg bg-alfa/10 px-3 py-1.5 text-xs font-bold text-alfa transition hover:bg-alfa/20 disabled:opacity-50"
                       >
                         <X size={13} /> Tolak
                       </button>

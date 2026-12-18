@@ -1,7 +1,7 @@
 "use client";
 
 import { format } from "date-fns";
-import { CalendarClock, Plus, QrCode, Square } from "lucide-react";
+import { CalendarClock, Plus, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -16,7 +16,13 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
-import { fmtDate, fmtTime } from "@/lib/format";
+import {
+  fmtDate,
+  fmtTime,
+  friendlyDbError,
+  jakartaDateKey,
+  jakartaWallTimeToDate,
+} from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
@@ -60,12 +66,23 @@ export default function SessionsPage() {
   });
 
   // Sesi hari ini dibuat otomatis (gerbang + mapel dari jadwal semester).
+  // Hanya staf yang memanggil RPC, dengan tanggal eksplisit zona sekolah.
   useEffect(() => {
-    supabase.rpc("ensure_sessions_for_date").then(({ error }) => {
-      if (!error) sessions.reload();
-    });
+    if (profile?.role !== "admin" && profile?.role !== "guru") return;
+    supabase
+      .rpc("ensure_sessions_for_date", { p_date: jakartaDateKey() })
+      .then(({ error }) => {
+        if (error) {
+          setMessage({
+            tone: "error",
+            text: `Gagal menyiapkan sesi otomatis hari ini: ${error.message}`,
+          });
+        } else {
+          sessions.reload();
+        }
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [profile?.role]);
 
   const classes = useAsync(async () => {
     const { data, error } = await supabase.from("classes").select("*").order("name");
@@ -87,6 +104,14 @@ export default function SessionsPage() {
       if (type === "mapel" && (!classId || !subjectId)) {
         throw new Error("Pilih kelas dan mata pelajaran");
       }
+      const startsAt = jakartaWallTimeToDate(starts);
+      const endsAt = jakartaWallTimeToDate(ends);
+      if (Number.isNaN(startsAt.getTime()) || Number.isNaN(endsAt.getTime())) {
+        throw new Error("Waktu mulai/selesai belum diisi dengan benar.");
+      }
+      if (endsAt <= startsAt) {
+        throw new Error("Waktu selesai harus setelah waktu mulai.");
+      }
       const finalLabel =
         label.trim() ||
         (type === "gerbang"
@@ -98,32 +123,31 @@ export default function SessionsPage() {
         school_id: profile.school_id,
         type,
         label: finalLabel,
+        direction:
+          type === "gerbang"
+            ? finalLabel.toLowerCase().includes("pulang")
+              ? "pulang"
+              : "masuk"
+            : null,
         class_id: type === "mapel" ? classId : null,
         subject_id: type === "mapel" ? subjectId : null,
         teacher_id: type === "mapel" ? profile.id : null,
-        starts_at: new Date(starts).toISOString(),
-        ends_at: new Date(ends).toISOString(),
+        session_date: starts.slice(0, 10),
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
       });
-      if (error) throw new Error(error.message);
+      if (error) throw new Error(friendlyDbError(error.message));
       setModalOpen(false);
       setLabel("");
       sessions.reload();
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
     }
-  }
-
-  async function closeSession(row: SessionRow) {
-    const { error } = await supabase
-      .from("attendance_sessions")
-      .update({ is_active: false })
-      .eq("id", row.id);
-    if (!error) sessions.reload();
   }
 
   return (
@@ -148,6 +172,12 @@ export default function SessionsPage() {
           </div>
         }
       />
+
+      {message && !modalOpen && (
+        <div className="mb-4">
+          <Notice tone={message.tone}>{message.text}</Notice>
+        </div>
+      )}
 
       <div className="mb-4 flex w-fit gap-1 rounded-xl bg-slate-100 p-1">
         {(
@@ -246,14 +276,7 @@ export default function SessionsPage() {
                         >
                           <QrCode size={14} /> QR
                         </Link>
-                        {row.is_active && (
-                          <button
-                            onClick={() => closeSession(row)}
-                            className="flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-200"
-                          >
-                            <Square size={12} /> Tutup
-                          </button>
-                        )}
+                        {/* Penutupan sesi hanya dari halaman detail (termasuk penandaan Alfa). */}
                       </div>
                     </td>
                   </tr>
