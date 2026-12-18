@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { Card, EmptyState, Notice, Spinner } from "@/components/ui";
+import { Card, ConfirmDialog, EmptyState, Notice, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import {
   fmtTime,
@@ -60,6 +60,9 @@ export function AttendanceCalendar() {
   const [selected, setSelected] = useState<string | null>(null);
   const [holidayName, setHolidayName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmHolidayDelete, setConfirmHolidayDelete] =
+    useState<Holiday | null>(null);
+  const [deletedHoliday, setDeletedHoliday] = useState<Holiday | null>(null);
 
   const [year, month1] = monthKey.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(year, month1, 0)).getUTCDate();
@@ -157,10 +160,34 @@ export function AttendanceCalendar() {
     }
   }
 
-  async function removeHoliday(id: string) {
-    const { error } = await supabase.from("holidays").delete().eq("id", id);
-    if (error) setMessage(error.message);
-    else data.reload();
+  async function doRemoveHoliday(row: Holiday) {
+    const { data: deleted, error } = await supabase
+      .from("holidays")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    if (!deleted || deleted.length === 0) {
+      setMessage("Hari libur tidak terhapus. Mungkin hanya admin yang berhak.");
+      return;
+    }
+    setDeletedHoliday(row);
+    data.reload();
+  }
+
+  async function undoHolidayDelete(row: Holiday) {
+    const { error } = await supabase
+      .from("holidays")
+      .insert({ date: row.date, name: row.name });
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+    setDeletedHoliday(null);
+    data.reload();
   }
 
   const selectedSessions = selected ? sessionsByDate.get(selected) ?? [] : [];
@@ -218,6 +245,23 @@ export function AttendanceCalendar() {
       </Card>
 
       {message && <Notice tone="error">{message}</Notice>}
+
+      {deletedHoliday && (
+        <Notice tone="success">
+          <span className="flex flex-wrap items-center gap-3">
+            <span>
+              Hari libur {deletedHoliday.name} ({deletedHoliday.date})
+              dihapus.
+            </span>
+            <button
+              onClick={() => void undoHolidayDelete(deletedHoliday)}
+              className="rounded-lg bg-white/80 px-2.5 py-1 text-xs font-bold underline"
+            >
+              Urungkan
+            </button>
+          </span>
+        </Notice>
+      )}
 
       {data.loading ? (
         <Spinner />
@@ -297,7 +341,7 @@ export function AttendanceCalendar() {
                     </span>
                     {isAdmin && (
                       <button
-                        onClick={() => removeHoliday(selectedHoliday.id)}
+                        onClick={() => setConfirmHolidayDelete(selectedHoliday)}
                         className="rounded-lg p-1.5 text-muted hover:bg-alfa/10 hover:text-alfa"
                         aria-label="Hapus libur"
                       >
@@ -360,6 +404,29 @@ export function AttendanceCalendar() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={!!confirmHolidayDelete}
+        onClose={() => setConfirmHolidayDelete(null)}
+        onConfirm={() => {
+          const row = confirmHolidayDelete;
+          setConfirmHolidayDelete(null);
+          if (row) void doRemoveHoliday(row);
+        }}
+        title="Hapus hari libur?"
+        description={
+          <>
+            Hari libur{" "}
+            <strong className="text-ink">
+              {confirmHolidayDelete?.name}
+            </strong>{" "}
+            pada {confirmHolidayDelete?.date} akan dihapus. Sesi pada tanggal
+            tersebut bisa dibuat kembali setelahnya.
+          </>
+        }
+        confirmLabel="Ya, hapus"
+        danger
+      />
     </div>
   );
 }

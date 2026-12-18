@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -33,6 +34,8 @@ export default function SemesterPage() {
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Semester | null>(null);
+  const [pendingActivate, setPendingActivate] = useState<Semester | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const semesters = useAsync(async () => {
@@ -98,14 +101,16 @@ export default function SemesterPage() {
     }
   }
 
-  async function activate(row: Semester) {
+  function activate(row: Semester) {
     const today = jakartaDateKey();
     if (today < row.start_date || today > row.end_date) {
-      const proceed = window.confirm(
-        `Semester "${row.name}" (${row.start_date} s.d. ${row.end_date}) tidak mencakup hari ini (${today}).\n\nTetap jadikan aktif? Sesi mapel hanya dibuat untuk tanggal di dalam rentang semester.`
-      );
-      if (!proceed) return;
+      setPendingActivate(row);
+      return;
     }
+    void doActivate(row);
+  }
+
+  async function doActivate(row: Semester) {
     setActivatingId(row.id);
     setMessage(null);
     const { error } = await supabase.rpc("activate_semester", { p_id: row.id });
@@ -121,12 +126,15 @@ export default function SemesterPage() {
     semesters.reload();
   }
 
-  async function remove(row: Semester) {
+  function remove(row: Semester) {
     if (row.is_active) {
       setMessage({ tone: "error", text: "Semester aktif tidak bisa dihapus. Aktifkan semester lain dulu." });
       return;
     }
-    if (!window.confirm(`Hapus semester "${row.name}"? Jadwal di dalamnya ikut terhapus.`)) return;
+    setConfirmDelete(row);
+  }
+
+  async function doRemove(row: Semester) {
     const { data: deleted, error } = await supabase
       .from("semesters")
       .delete()
@@ -216,15 +224,15 @@ export default function SemesterPage() {
                 )}
                 <button
                   onClick={() => openEdit(row)}
-                  className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
-                  aria-label="Ubah"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-primary"
+                  aria-label={`Ubah semester ${row.name}`}
                 >
                   <Pencil size={15} />
                 </button>
                 <button
                   onClick={() => remove(row)}
-                  className="rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
-                  aria-label="Hapus"
+                  className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-2 text-muted transition hover:bg-slate-100 hover:text-alfa"
+                  aria-label={`Hapus semester ${row.name}`}
                 >
                   <Trash2 size={15} />
                 </button>
@@ -233,6 +241,46 @@ export default function SemesterPage() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const row = confirmDelete;
+          setConfirmDelete(null);
+          if (row) void doRemove(row);
+        }}
+        title="Hapus semester?"
+        description={
+          <>
+            Semester{" "}
+            <strong className="text-ink">{confirmDelete?.name}</strong> akan
+            dihapus. Seluruh jadwal di dalamnya ikut terhapus.
+          </>
+        }
+        confirmLabel="Ya, hapus semester"
+        danger
+      />
+      <ConfirmDialog
+        open={!!pendingActivate}
+        onClose={() => setPendingActivate(null)}
+        onConfirm={() => {
+          const row = pendingActivate;
+          setPendingActivate(null);
+          if (row) void doActivate(row);
+        }}
+        title="Semester di luar rentang hari ini"
+        description={
+          <>
+            Semester{" "}
+            <strong className="text-ink">{pendingActivate?.name}</strong> (
+            {pendingActivate?.start_date} s.d. {pendingActivate?.end_date})
+            tidak mencakup hari ini ({jakartaDateKey()}). Sesi mapel hanya
+            dibuat untuk tanggal di dalam rentang semester.
+          </>
+        }
+        confirmLabel="Ya, tetap aktifkan"
+      />
 
       <Modal
         open={modalOpen}

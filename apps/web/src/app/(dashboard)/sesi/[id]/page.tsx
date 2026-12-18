@@ -2,6 +2,7 @@
 
 import { format } from "date-fns";
 import {
+  ArrowLeft,
   CheckCircle2,
   Clock4,
   Maximize2,
@@ -11,11 +12,12 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "react-qr-code";
 
-import { Card, Notice, Spinner, StatusBadge } from "@/components/ui";
+import { Card, ConfirmDialog, Notice, Spinner, StatusBadge } from "@/components/ui";
 import { fmtDate, fmtTime } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
@@ -53,6 +55,8 @@ export default function SessionDetailPage() {
   const [rotateError, setRotateError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  const [closePlan, setClosePlan] = useState<{ missing: number; total: number } | null>(null);
+  const [studentTotal, setStudentTotal] = useState<number | null>(null);
 
   const studentList = useAsync(async () => {
     const { data, error } = await supabase
@@ -180,12 +184,44 @@ export default function SessionDetailPage() {
     [records.data]
   );
 
-  async function closeSession() {
+  async function prepareClose() {
     const row = session.data;
     if (!row || closing) return;
-    if (!window.confirm("Tutup sesi? Siswa yang belum absen (sesi mapel) akan ditandai Alfa.")) {
-      return;
+    setClosing(true);
+    setCloseError(null);
+    try {
+      const { data: freshRecords, error: recError } = await supabase
+        .from("attendance_records")
+        .select("student_id")
+        .eq("session_id", row.id);
+      if (recError) throw new Error(recError.message);
+      const freshPresent = new Set(
+        (freshRecords ?? []).map((r) => r.student_id as string)
+      );
+      let missing = 0;
+      let total = 0;
+      if (row.type === "mapel" && row.class_id) {
+        const { data: freshMembers, error: memError } = await supabase
+          .from("class_members")
+          .select("student_id")
+          .eq("class_id", row.class_id);
+        if (memError) throw new Error(memError.message);
+        total = freshMembers?.length ?? 0;
+        missing = (freshMembers ?? []).filter(
+          (m) => !freshPresent.has(m.student_id as string)
+        ).length;
+      }
+      setClosePlan({ missing, total });
+    } catch (e) {
+      setCloseError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setClosing(false);
     }
+  }
+
+  async function doClose() {
+    const row = session.data;
+    if (!row || closing) return;
     setClosing(true);
     setCloseError(null);
     try {
@@ -242,6 +278,7 @@ export default function SessionDetailPage() {
           "Sesi tidak tertutup (mungkin sudah ditutup dari tab lain). Memuat ulang..."
         );
       }
+      setClosePlan(null);
     } catch (e) {
       setCloseError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -250,6 +287,44 @@ export default function SessionDetailPage() {
       records.reload();
     }
   }
+
+  // Total siswa aktif sebagai penyebut sesi gerbang (tidak punya kelas).
+  useEffect(() => {
+    if (session.data?.type !== "gerbang") return;
+    let active = true;
+    supabase
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "siswa")
+      .eq("is_active", true)
+      .then(({ count }) => {
+        if (active) setStudentTotal(count ?? 0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [session.data?.id, session.data?.type]);
+
+  // Mode proyektor: latar dibuat inert dan Esc untuk keluar.
+  useEffect(() => {
+    if (!projector) return;
+    const targets = ["app-sidebar", "app-mobile-header"]
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    targets.forEach((el) => {
+      (el as HTMLElement & { inert?: boolean }).inert = true;
+    });
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setProjector(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      targets.forEach((el) => {
+        (el as HTMLElement & { inert?: boolean }).inert = false;
+      });
+    };
+  }, [projector]);
 
   if (session.loading) return <Spinner />;
   if (session.error || !session.data) {
@@ -273,7 +348,12 @@ export default function SessionDetailPage() {
     total > 0
       ? [...presentIds].filter((id) => memberIds.has(id)).length
       : presentIds.size;
-  const belumAbsen = Math.max(total - presentMemberCount, 0);
+  const belumAbsen =
+    total > 0
+      ? Math.max(total - presentMemberCount, 0)
+      : studentTotal !== null
+        ? Math.max(studentTotal - presentIds.size, 0)
+        : 0;
   // Untuk sesi mapel, tandai manual hanya boleh untuk anggota kelas itu.
   const manualOptions =
     row.type === "mapel" && members.data
@@ -288,12 +368,18 @@ export default function SessionDetailPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
+          <Link
+            href="/sesi"
+            className="mb-1 inline-flex min-h-[44px] items-center gap-1.5 text-sm font-semibold text-primary"
+          >
+            <ArrowLeft size={16} /> Semua sesi
+          </Link>
           <h1 className="text-xl font-extrabold sm:text-2xl">{row.label}</h1>
           <p className="mt-1 text-sm text-muted">
             {fmtDate(row.session_date)} • {fmtTime(row.starts_at)} -{" "}
             {fmtTime(row.ends_at)} •{" "}
             {row.is_active ? (
-              <span className="font-semibold text-hadir">Sesi aktif</span>
+              <span className="font-semibold text-emerald-700">Sesi aktif</span>
             ) : (
               <span className="font-semibold text-muted">Sesi ditutup</span>
             )}
@@ -311,7 +397,7 @@ export default function SessionDetailPage() {
           </button>
           {row.is_active && (
             <button
-              onClick={closeSession}
+              onClick={() => void prepareClose()}
               disabled={closing}
               className="flex items-center gap-2 rounded-xl bg-alfa px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-60"
             >
@@ -383,7 +469,9 @@ export default function SessionDetailPage() {
             <span className="text-xs font-semibold text-muted">
               {total > 0
                 ? `${attendedCount}/${total} hadir`
-                : `${records.data?.length ?? 0} catatan`}
+                : studentTotal !== null
+                  ? `${attendedCount}/${studentTotal} hadir`
+                  : `${records.data?.length ?? 0} catatan`}
             </span>
           </div>
 
@@ -419,9 +507,9 @@ export default function SessionDetailPage() {
             </ul>
           )}
 
-          {total > 0 && (
+          {(total > 0 || studentTotal !== null) && (
             <div className="border-t border-line px-5 py-3 text-xs text-muted">
-              <CheckCircle2 size={13} className="mr-1 inline text-hadir" />
+              <CheckCircle2 size={13} className="mr-1 inline text-emerald-600" />
               {belumAbsen} siswa belum tercatat
             </div>
           )}
@@ -474,6 +562,30 @@ export default function SessionDetailPage() {
         </div>
       </Card>
 
+      <ConfirmDialog
+        open={!!closePlan}
+        onClose={() => setClosePlan(null)}
+        onConfirm={() => void doClose()}
+        busy={closing}
+        title="Tutup sesi?"
+        description={
+          row.type === "mapel" ? (
+            <>
+              <strong className="text-ink">
+                {closePlan?.missing} dari {closePlan?.total} siswa
+              </strong>{" "}
+              yang belum tercatat akan ditandai{" "}
+              <strong className="text-ink">Alfa</strong>. Tindakan ini menutup
+              sesi untuk selamanya.
+            </>
+          ) : (
+            "Sesi gerbang ditutup. Siswa yang belum scan tidak otomatis ditandai Alfa."
+          )
+        }
+        confirmLabel="Ya, tutup sesi"
+        danger
+      />
+
       {projector && row.is_active && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-6 bg-white p-8">
           <button
@@ -493,7 +605,8 @@ export default function SessionDetailPage() {
             {token ? <QRCode value={token} size={360} /> : <Spinner className="py-0" />}
           </div>
           <div className="flex items-center gap-2 text-sm text-muted">
-            <Clock4 size={15} /> Kode berganti dalam {countdown} detik
+            <Clock4 size={15} /> Kode berganti dalam {countdown} detik • Tekan
+            Esc untuk keluar
           </div>
         </div>
       )}

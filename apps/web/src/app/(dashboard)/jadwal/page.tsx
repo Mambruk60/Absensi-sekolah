@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Field,
   inputClass,
@@ -63,6 +64,7 @@ export default function SchedulePage() {
   const [editing, setEditing] = useState<ScheduleRow | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<ScheduleRow | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const activeSemester = useAsync(async () => {
@@ -212,8 +214,7 @@ export default function SchedulePage() {
     }
   }
 
-  async function remove(row: ScheduleRow) {
-    if (!window.confirm("Hapus jadwal ini?")) return;
+  async function doRemove(row: ScheduleRow) {
     const { data: deleted, error } = await supabase
       .from("schedules")
       .delete()
@@ -374,15 +375,15 @@ export default function SchedulePage() {
                             <div className="flex shrink-0 flex-col">
                               <button
                                 onClick={() => openEdit(row)}
-                                className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-primary"
-                                aria-label="Ubah"
+                                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-primary"
+                                aria-label={`Ubah jadwal ${row.subjects?.name ?? ""}`}
                               >
                                 <Pencil size={13} />
                               </button>
                               <button
-                                onClick={() => remove(row)}
-                                className="rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-alfa"
-                                aria-label="Hapus"
+                                onClick={() => setConfirmDelete(row)}
+                                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-muted hover:bg-slate-100 hover:text-alfa"
+                                aria-label={`Hapus jadwal ${row.subjects?.name ?? ""}`}
                               >
                                 <Trash2 size={13} />
                               </button>
@@ -398,6 +399,30 @@ export default function SchedulePage() {
           )}
         </>
       )}
+
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onClose={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const row = confirmDelete;
+          setConfirmDelete(null);
+          if (row) void doRemove(row);
+        }}
+        title="Hapus jadwal?"
+        description={
+          <>
+            Jadwal{" "}
+            <strong className="text-ink">
+              {confirmDelete?.subjects?.name ?? "mapel"}
+            </strong>{" "}
+            ({confirmDelete?.start_time.slice(0, 5)}–
+            {confirmDelete?.end_time.slice(0, 5)}) akan dihapus dari jadwal
+            semester ini.
+          </>
+        }
+        confirmLabel="Ya, hapus jadwal"
+        danger
+      />
 
       <Modal
         open={modalOpen}

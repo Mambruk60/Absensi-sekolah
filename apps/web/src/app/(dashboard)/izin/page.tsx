@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   Card,
+  ConfirmDialog,
   EmptyState,
   Notice,
   PageHeader,
@@ -31,6 +32,8 @@ export default function LeavePage() {
   const [filter, setFilter] = useState<string>("pending");
   const [message, setMessage] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmReject, setConfirmReject] = useState<LeaveRow | null>(null);
+  const [undoReject, setUndoReject] = useState<LeaveRow | null>(null);
 
   // Filter status di server agar pengajuan pending lama tidak tertutup
   // 100 baris terbaru berstatus lain.
@@ -47,15 +50,18 @@ export default function LeavePage() {
 
   const filtered = leaves.data ?? [];
 
-  async function review(row: LeaveRow, status: "approved" | "rejected") {
-    if (busyId) return;
+  async function doReview(
+    row: LeaveRow,
+    status: "approved" | "rejected"
+  ): Promise<boolean> {
+    if (busyId) return false;
     setBusyId(row.id);
     setMessage(null);
     try {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) {
         setMessage("Sesi login tidak ditemukan. Silakan login ulang.");
-        return;
+        return false;
       }
       const { data: updated, error } = await supabase
         .from("leave_requests")
@@ -69,17 +75,38 @@ export default function LeavePage() {
         .select("id");
       if (error) {
         setMessage(error.message);
-        return;
+        return false;
       }
       if (!updated || updated.length === 0) {
         setMessage(
           "Pengajuan ini sudah diputuskan (mungkin oleh staf lain). Memuat ulang..."
         );
+        leaves.reload();
+        return false;
       }
+      if (status === "rejected") setUndoReject(row);
+      else setUndoReject(null);
       leaves.reload();
+      return true;
     } finally {
       setBusyId(null);
     }
+  }
+
+  async function undoRejection(row: LeaveRow) {
+    const { data, error } = await supabase
+      .from("leave_requests")
+      .update({ status: "pending", reviewed_by: null, reviewed_at: null })
+      .eq("id", row.id)
+      .eq("status", "rejected")
+      .select("id");
+    if (error || !data || data.length === 0) {
+      setMessage("Urungkan gagal. Muat ulang halaman.");
+      leaves.reload();
+      return;
+    }
+    setUndoReject(null);
+    leaves.reload();
   }
 
   async function openAttachment(row: LeaveRow) {
@@ -134,6 +161,24 @@ export default function LeavePage() {
         </div>
       )}
 
+      {undoReject && (
+        <div className="mb-4">
+          <Notice tone="success">
+            <span className="flex flex-wrap items-center gap-3">
+              <span>
+                Pengajuan {undoReject.profiles?.full_name ?? "siswa"} ditolak.
+              </span>
+              <button
+                onClick={() => void undoRejection(undoReject)}
+                className="rounded-lg bg-white/80 px-2.5 py-1 text-xs font-bold underline"
+              >
+                Urungkan
+              </button>
+            </span>
+          </Notice>
+        </div>
+      )}
+
       {leaves.loading ? (
         <Spinner />
       ) : leaves.error ? (
@@ -177,7 +222,8 @@ export default function LeavePage() {
                   {row.attachment_path && (
                     <button
                       onClick={() => openAttachment(row)}
-                      className="flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
+                      aria-label={`Lihat surat keterangan ${row.profiles?.full_name ?? "siswa"}`}
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50"
                     >
                       <ExternalLink size={13} /> Surat
                     </button>
@@ -185,16 +231,18 @@ export default function LeavePage() {
                   {row.status === "pending" && (
                     <>
                       <button
-                        onClick={() => review(row, "approved")}
+                        onClick={() => void doReview(row, "approved")}
                         disabled={busyId !== null}
-                        className="flex items-center gap-1.5 rounded-lg bg-hadir/10 px-3 py-1.5 text-xs font-bold text-hadir transition hover:bg-hadir/20 disabled:opacity-50"
+                        aria-label={`Setujui pengajuan ${row.profiles?.full_name ?? "siswa"}`}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 disabled:opacity-50"
                       >
                         <Check size={13} /> Setujui
                       </button>
                       <button
-                        onClick={() => review(row, "rejected")}
+                        onClick={() => setConfirmReject(row)}
                         disabled={busyId !== null}
-                        className="flex items-center gap-1.5 rounded-lg bg-alfa/10 px-3 py-1.5 text-xs font-bold text-alfa transition hover:bg-alfa/20 disabled:opacity-50"
+                        aria-label={`Tolak pengajuan ${row.profiles?.full_name ?? "siswa"}`}
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-lg bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-500/20 disabled:opacity-50"
                       >
                         <X size={13} /> Tolak
                       </button>
@@ -206,6 +254,30 @@ export default function LeavePage() {
           ))}
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!confirmReject}
+        onClose={() => setConfirmReject(null)}
+        onConfirm={() => {
+          const row = confirmReject;
+          setConfirmReject(null);
+          if (row) void doReview(row, "rejected");
+        }}
+        title="Tolak pengajuan?"
+        description={
+          <>
+            Pengajuan {confirmReject?.type === "sakit" ? "sakit" : "izin"}{" "}
+            <strong className="text-ink">
+              {confirmReject?.profiles?.full_name ?? "siswa"}
+            </strong>{" "}
+            ({fmtDate(confirmReject?.start_date)} –{" "}
+            {fmtDate(confirmReject?.end_date)}) akan ditolak. Keputusan ini
+            bisa diurungkan sesaat setelahnya.
+          </>
+        }
+        confirmLabel="Ya, tolak"
+        danger
+      />
     </div>
   );
 }
