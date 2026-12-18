@@ -251,7 +251,7 @@ export default function ReportPage() {
         </select>
         <span className="ml-auto text-xs text-muted">
           {filtered.length} siswa • kehadiran{" "}
-          <span className="font-bold text-hadir">{summary.percent}%</span>
+          <span className="font-bold text-emerald-700">{summary.percent}%</span>
         </span>
       </Card>
 
@@ -278,11 +278,11 @@ export default function ReportPage() {
               <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
                 <th className="px-5 py-3 font-semibold">Siswa</th>
                 <th className="px-5 py-3 font-semibold">Kelas</th>
-                <th className="px-5 py-3 text-center font-semibold text-hadir">Hadir</th>
-                <th className="px-5 py-3 text-center font-semibold text-terlambat">Terlambat</th>
-                <th className="px-5 py-3 text-center font-semibold text-izin">Izin</th>
-                <th className="px-5 py-3 text-center font-semibold text-sakit">Sakit</th>
-                <th className="px-5 py-3 text-center font-semibold text-alfa">Alfa</th>
+                <th className="px-5 py-3 text-center font-semibold text-emerald-700">Hadir</th>
+                <th className="px-5 py-3 text-center font-semibold text-amber-700">Terlambat</th>
+                <th className="px-5 py-3 text-center font-semibold text-blue-700">Izin</th>
+                <th className="px-5 py-3 text-center font-semibold text-violet-700">Sakit</th>
+                <th className="px-5 py-3 text-center font-semibold text-red-700">Alfa</th>
                 <th className="px-5 py-3 text-right font-semibold">Kehadiran</th>
               </tr>
             </thead>

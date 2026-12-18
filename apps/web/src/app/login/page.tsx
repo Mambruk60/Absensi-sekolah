@@ -40,7 +40,7 @@ export default function LoginPage() {
   }
 
   const inputClass =
-    "w-full rounded-xl border border-line bg-white py-2.5 pl-10 pr-3.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20";
+    "w-full rounded-xl border border-line bg-white py-2.5 pl-10 pr-3.5 text-sm outline-none transition placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20";
 
   return (
     <div className="flex min-h-screen">
@@ -55,12 +55,12 @@ export default function LoginPage() {
           <h1 className="text-3xl font-extrabold leading-tight">
             Kelola kehadiran sekolah dengan mudah.
           </h1>
-          <p className="mt-3 text-sm text-white/75">
+          <p className="mt-3 text-sm text-white/95">
             Sesi absensi QR, rekap otomatis, izin siswa, dan laporan dalam satu
             panel.
           </p>
         </div>
-        <p className="text-xs text-white/60">
+        <p className="text-xs text-white/85">
           Panel manajemen untuk admin & guru.
         </p>
       </div>

@@ -69,14 +69,6 @@ const fullDayFmt = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 });
 
-const clockHmsFmt = new Intl.DateTimeFormat("id-ID", {
-  timeZone: SCHOOL_TZ,
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hour12: false,
-});
-
 /** Tanggal hari ini dalam zona waktu sekolah, format yyyy-MM-dd. */
 export function jakartaDateKey(input: Date | string = new Date()): string {
   return ymdFmt.format(input instanceof Date ? input : toDate(input));
@@ -100,9 +92,18 @@ export function jakartaFullDayLabel(input: Date | string = new Date()): string {
   return safeFormat(fullDayFmt, value);
 }
 
-/** Jam berjalan HH:mm:ss dalam zona waktu sekolah. */
+/** Jam berjalan HH:mm:ss dalam zona waktu sekolah (digit dua angka, titik dua). */
 export function jakartaClockHms(input: Date = new Date()): string {
-  return clockHmsFmt.format(input);
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: SCHOOL_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).formatToParts(input);
+  const get = (t: string) =>
+    parts.find((p) => p.type === t)?.value.padStart(2, "0") ?? "00";
+  return `${get("hour")}:${get("minute")}:${get("second")}`;
 }
 
 /**
@@ -147,16 +148,18 @@ export const statusLabel: Record<string, string> = {
   rejected: "Ditolak",
 };
 
-/** Kelas Tailwind lengkap (statis) agar terbaca scanner Tailwind. */
+/** Kelas Tailwind lengkap (statis) agar terbaca scanner Tailwind.
+ *  Warna TEKS status sengaja lebih gelap dari warna chart agar lolos
+ *  kontras AA (>=4,5:1) pada ukuran badge 12px. */
 export const statusClass: Record<string, string> = {
-  hadir: "bg-hadir/10 text-hadir",
-  terlambat: "bg-terlambat/10 text-terlambat",
-  izin: "bg-izin/10 text-izin",
-  sakit: "bg-sakit/10 text-sakit",
-  alfa: "bg-alfa/10 text-alfa",
-  pending: "bg-terlambat/10 text-terlambat",
-  approved: "bg-hadir/10 text-hadir",
-  rejected: "bg-alfa/10 text-alfa",
+  hadir: "bg-emerald-500/10 text-emerald-700",
+  terlambat: "bg-amber-500/10 text-amber-700",
+  izin: "bg-blue-500/10 text-blue-700",
+  sakit: "bg-violet-500/10 text-violet-700",
+  alfa: "bg-red-500/10 text-red-700",
+  pending: "bg-amber-500/10 text-amber-700",
+  approved: "bg-emerald-500/10 text-emerald-700",
+  rejected: "bg-red-500/10 text-red-700",
 };
 
 export const roleLabel: Record<string, string> = {

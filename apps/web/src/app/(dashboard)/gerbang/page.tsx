@@ -246,7 +246,7 @@ export default function GateKioskPage() {
                     {countdown} dtk
                   </span>
                 </div>
-                <p className="text-center text-sm text-white/70">
+                <p className="text-center text-sm text-white/95">
                   Scan QR ini dengan aplikasi Absensi Sekolah, lalu ambil selfie.
                 </p>
               </>
@@ -266,7 +266,7 @@ export default function GateKioskPage() {
         )}
       </main>
 
-      <footer className="pb-2 text-center text-xs text-white/50">
+      <footer className="pb-2 text-center text-xs text-white/85">
         Absensi Sekolah • Kios Gerbang
       </footer>
     </div>
