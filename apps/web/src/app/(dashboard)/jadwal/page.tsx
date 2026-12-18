@@ -14,6 +14,7 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { ClassRow, Profile, Subject } from "@/lib/types";
@@ -146,9 +147,35 @@ export default function SchedulePage() {
       if (!form.class_id || !form.subject_id) {
         throw new Error("Pilih kelas dan mata pelajaran");
       }
+      const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+      if (!TIME_RE.test(form.start_time) || !TIME_RE.test(form.end_time)) {
+        throw new Error("Jam mulai/selesai belum diisi dengan benar (HH:MM).");
+      }
       if (form.end_time <= form.start_time) {
         throw new Error("Jam selesai harus setelah jam mulai");
       }
+
+      // Cek bentrok untuk kelas/guru yang sama pada hari yang sama.
+      const { data: sameDay, error: overlapError } = await supabase
+        .from("schedules")
+        .select("id, class_id, teacher_id, start_time, end_time")
+        .eq("semester_id", semesterId)
+        .eq("day_of_week", Number(form.day_of_week));
+      if (overlapError) throw new Error(friendlyDbError(overlapError.message));
+      const overlaps = (sameDay ?? []).filter(
+        (r) =>
+          r.id !== editing?.id &&
+          (r.class_id === form.class_id ||
+            (!!form.teacher_id && r.teacher_id === form.teacher_id)) &&
+          r.start_time.slice(0, 5) < form.end_time &&
+          form.start_time < r.end_time.slice(0, 5)
+      );
+      if (overlaps.length > 0) {
+        throw new Error(
+          "Jadwal bentrok dengan jadwal lain untuk kelas/guru yang sama pada jam tersebut."
+        );
+      }
+
       const payload = {
         class_id: form.class_id,
         subject_id: form.subject_id,
@@ -157,18 +184,28 @@ export default function SchedulePage() {
         start_time: form.start_time,
         end_time: form.end_time,
       };
-      const { error } = editing
-        ? await supabase.from("schedules").update(payload).eq("id", editing.id)
+      const { data: saved, error } = editing
+        ? await supabase
+            .from("schedules")
+            .update(payload)
+            .eq("id", editing.id)
+            .select("id")
         : await supabase
             .from("schedules")
-            .insert({ ...payload, semester_id: semesterId });
-      if (error) throw new Error(error.message);
+            .insert({ ...payload, semester_id: semesterId })
+            .select("id");
+      if (error) throw new Error(friendlyDbError(error.message));
+      if (editing && (!saved || saved.length === 0)) {
+        throw new Error(
+          "Perubahan jadwal tidak tersimpan. Mungkin hanya admin yang berhak."
+        );
+      }
       setModalOpen(false);
       schedules.reload();
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -177,9 +214,21 @@ export default function SchedulePage() {
 
   async function remove(row: ScheduleRow) {
     if (!window.confirm("Hapus jadwal ini?")) return;
-    const { error } = await supabase.from("schedules").delete().eq("id", row.id);
-    if (error) setMessage({ tone: "error", text: error.message });
-    else schedules.reload();
+    const { data: deleted, error } = await supabase
+      .from("schedules")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (error) {
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
+    } else if (!deleted || deleted.length === 0) {
+      setMessage({
+        tone: "error",
+        text: "Jadwal tidak terhapus. Mungkin hanya admin yang berhak.",
+      });
+    } else {
+      schedules.reload();
+    }
   }
 
   const className = (id: string) =>
@@ -197,7 +246,14 @@ export default function SchedulePage() {
         action={
           <button
             onClick={() => openCreate()}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
+            disabled={
+              activeSemester.loading ||
+              !!activeSemester.error ||
+              !!classes.error ||
+              !!subjects.error ||
+              !!teachers.error
+            }
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark disabled:opacity-50"
           >
             <Plus size={16} /> Tambah Jadwal
           </button>
@@ -210,8 +266,34 @@ export default function SchedulePage() {
         </div>
       )}
 
+      {(classes.error || subjects.error || teachers.error) && (
+        <div className="mb-4">
+          <Notice tone="error">
+            Data pendukung gagal dimuat
+            {classes.error ? `: kelas (${classes.error})` : ""}
+            {subjects.error ? `: mapel (${subjects.error})` : ""}
+            {teachers.error ? `: guru (${teachers.error})` : ""}. Tambah jadwal
+            dinonaktifkan sampai data termuat.
+          </Notice>
+        </div>
+      )}
+
       {activeSemester.loading ? (
         <Spinner />
+      ) : activeSemester.error ? (
+        <Card>
+          <Notice tone="error">
+            Gagal memuat semester aktif: {activeSemester.error}
+          </Notice>
+          <div className="flex justify-center pb-2 pt-4">
+            <button
+              onClick={() => activeSemester.reload()}
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+            >
+              Coba Lagi
+            </button>
+          </div>
+        </Card>
       ) : !activeSemester.data ? (
         <Card>
           <EmptyState

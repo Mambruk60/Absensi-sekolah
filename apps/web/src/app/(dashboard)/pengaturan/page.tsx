@@ -11,6 +11,7 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
+import { friendlyDbError } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { School } from "@/lib/types";
@@ -95,28 +96,94 @@ export default function SettingsPage() {
     setMessage(null);
     try {
       if (!school.data) throw new Error("Data sekolah tidak ditemukan");
-      const { error } = await supabase
+      if (!form.name.trim()) throw new Error("Nama sekolah wajib diisi");
+
+      const latText = form.latitude.trim();
+      const lonText = form.longitude.trim();
+      if ((latText === "") !== (lonText === "")) {
+        throw new Error(
+          "Latitude dan longitude harus diisi keduanya atau dikosongkan keduanya."
+        );
+      }
+      let latitude: number | null = null;
+      let longitude: number | null = null;
+      if (latText !== "") {
+        latitude = Number(latText);
+        longitude = Number(lonText);
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+          throw new Error(
+            "Latitude tidak valid. Gunakan angka desimal dengan titik, misalnya -6.200000."
+          );
+        }
+        if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+          throw new Error(
+            "Longitude tidak valid. Gunakan angka desimal dengan titik, misalnya 106.816666."
+          );
+        }
+      }
+
+      const radius = Number(form.radius_m);
+      if (!Number.isInteger(radius) || radius <= 0) {
+        throw new Error("Radius geofence harus bilangan bulat lebih dari 0 meter.");
+      }
+
+      const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+      const timeFields: [string, string][] = [
+        ["Gerbang dibuka", form.checkin_start],
+        ["Batas terlambat", form.checkin_late],
+        ["Absen masuk ditutup", form.checkin_close],
+        ["Absen pulang mulai", form.checkout_start],
+        ["Gerbang pulang ditutup", form.checkout_end],
+      ];
+      for (const [label, value] of timeFields) {
+        if (!TIME_RE.test(value.trim())) {
+          throw new Error(`Jam "${label}" belum diisi dengan benar (HH:MM).`);
+        }
+      }
+      if (
+        !(
+          form.checkin_start < form.checkin_late &&
+          form.checkin_late < form.checkin_close
+        )
+      ) {
+        throw new Error(
+          "Urutan jam masuk salah: gerbang dibuka < batas terlambat < absen masuk ditutup."
+        );
+      }
+      if (!(form.checkout_start < form.checkout_end)) {
+        throw new Error(
+          "Urutan jam pulang salah: absen pulang mulai harus sebelum gerbang pulang ditutup."
+        );
+      }
+
+      const { data: updated, error } = await supabase
         .from("schools")
         .update({
           name: form.name.trim(),
           address: form.address.trim() || null,
-          latitude: form.latitude ? Number(form.latitude) : null,
-          longitude: form.longitude ? Number(form.longitude) : null,
-          radius_m: Number(form.radius_m) || 150,
-          checkin_start: `${form.checkin_start}:00`,
-          checkin_late: `${form.checkin_late}:00`,
-          checkin_close: `${form.checkin_close}:00`,
-          checkout_start: `${form.checkout_start}:00`,
-          checkout_end: `${form.checkout_end}:00`,
+          latitude,
+          longitude,
+          radius_m: radius,
+          checkin_start: `${form.checkin_start.trim()}:00`,
+          checkin_late: `${form.checkin_late.trim()}:00`,
+          checkin_close: `${form.checkin_close.trim()}:00`,
+          checkout_start: `${form.checkout_start.trim()}:00`,
+          checkout_end: `${form.checkout_end.trim()}:00`,
         })
-        .eq("id", school.data.id);
-      if (error) throw new Error(error.message);
+        .eq("id", school.data.id)
+        .select("id");
+      if (error) throw new Error(friendlyDbError(error.message));
+      if (!updated || updated.length === 0) {
+        throw new Error(
+          "Pengaturan tidak tersimpan. Mungkin hanya admin sekolah yang berhak."
+        );
+      }
       setMessage({ tone: "success", text: "Pengaturan tersimpan" });
       school.reload();
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);

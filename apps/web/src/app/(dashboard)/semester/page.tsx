@@ -13,7 +13,7 @@ import {
   PageHeader,
   Spinner,
 } from "@/components/ui";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, friendlyDbError, jakartaDateKey } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 
@@ -32,6 +32,7 @@ export default function SemesterPage() {
   const [editing, setEditing] = useState<Semester | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
+  const [activatingId, setActivatingId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const semesters = useAsync(async () => {
@@ -64,21 +65,33 @@ export default function SemesterPage() {
       if (!form.name.trim() || !form.start_date || !form.end_date) {
         throw new Error("Nama dan tanggal wajib diisi");
       }
+      if (form.end_date < form.start_date) {
+        throw new Error("Tanggal selesai harus setelah tanggal mulai.");
+      }
       const payload = {
         name: form.name.trim(),
         start_date: form.start_date,
         end_date: form.end_date,
       };
-      const { error } = editing
-        ? await supabase.from("semesters").update(payload).eq("id", editing.id)
-        : await supabase.from("semesters").insert(payload);
-      if (error) throw new Error(error.message);
+      const { data: saved, error } = editing
+        ? await supabase
+            .from("semesters")
+            .update(payload)
+            .eq("id", editing.id)
+            .select("id")
+        : await supabase.from("semesters").insert(payload).select("id");
+      if (error) throw new Error(friendlyDbError(error.message));
+      if (editing && (!saved || saved.length === 0)) {
+        throw new Error(
+          "Perubahan semester tidak tersimpan. Mungkin hanya admin yang berhak."
+        );
+      }
       setModalOpen(false);
       semesters.reload();
     } catch (e) {
       setMessage({
         tone: "error",
-        text: e instanceof Error ? e.message : String(e),
+        text: friendlyDbError(e instanceof Error ? e.message : String(e)),
       });
     } finally {
       setBusy(false);
@@ -86,9 +99,19 @@ export default function SemesterPage() {
   }
 
   async function activate(row: Semester) {
+    const today = jakartaDateKey();
+    if (today < row.start_date || today > row.end_date) {
+      const proceed = window.confirm(
+        `Semester "${row.name}" (${row.start_date} s.d. ${row.end_date}) tidak mencakup hari ini (${today}).\n\nTetap jadikan aktif? Sesi mapel hanya dibuat untuk tanggal di dalam rentang semester.`
+      );
+      if (!proceed) return;
+    }
+    setActivatingId(row.id);
+    setMessage(null);
     const { error } = await supabase.rpc("activate_semester", { p_id: row.id });
+    setActivatingId(null);
     if (error) {
-      setMessage({ tone: "error", text: error.message });
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
       return;
     }
     setMessage({
@@ -104,9 +127,21 @@ export default function SemesterPage() {
       return;
     }
     if (!window.confirm(`Hapus semester "${row.name}"? Jadwal di dalamnya ikut terhapus.`)) return;
-    const { error } = await supabase.from("semesters").delete().eq("id", row.id);
-    if (error) setMessage({ tone: "error", text: error.message });
-    else semesters.reload();
+    const { data: deleted, error } = await supabase
+      .from("semesters")
+      .delete()
+      .eq("id", row.id)
+      .select("id");
+    if (error) {
+      setMessage({ tone: "error", text: friendlyDbError(error.message) });
+    } else if (!deleted || deleted.length === 0) {
+      setMessage({
+        tone: "error",
+        text: "Semester tidak terhapus. Mungkin hanya admin yang berhak.",
+      });
+    } else {
+      semesters.reload();
+    }
   }
 
   return (
@@ -172,9 +207,11 @@ export default function SemesterPage() {
                 {!row.is_active && (
                   <button
                     onClick={() => activate(row)}
-                    className="flex items-center gap-1.5 rounded-lg bg-hadir/10 px-3 py-1.5 text-xs font-bold text-hadir transition hover:bg-hadir/20"
+                    disabled={activatingId !== null}
+                    className="flex items-center gap-1.5 rounded-lg bg-hadir/10 px-3 py-1.5 text-xs font-bold text-hadir transition hover:bg-hadir/20 disabled:opacity-50"
                   >
-                    <CheckCircle2 size={13} /> Jadikan Aktif
+                    <CheckCircle2 size={13} />{" "}
+                    {activatingId === row.id ? "Mengaktifkan..." : "Jadikan Aktif"}
                   </button>
                 )}
                 <button
