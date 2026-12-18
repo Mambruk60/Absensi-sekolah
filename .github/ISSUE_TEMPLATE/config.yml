@@ -1,0 +1,14 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Dokumentasi & README
+    url: https://github.com/Mambruk60/Absensi-sekolah#readme
+    about: Panduan instalasi, seed data demo, dan struktur proyek.
+  - name: Rilis Terbaru
+    url: https://github.com/Mambruk60/Absensi-sekolah/releases/latest
+    about: Unduh APK rilis terbaru dan baca catatan rilis.
+  - name: Lapor Kerentanan Keamanan
+    url: https://github.com/Mambruk60/Absensi-sekolah/security/advisories/new
+    about: Laporkan kerentanan secara privat.
+  - name: Landing Page
+    url: https://mambruk60.github.io/Absensi-sekolah/
+    about: Lihat halaman promosi dan alur absensi.

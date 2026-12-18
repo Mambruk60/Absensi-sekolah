@@ -1,0 +1,57 @@
+name: Lapor Bug
+description: Laporkan bug atau perilaku tak terduga pada webapp, APK, backend, atau landing page.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah melapor. Jangan sertakan data sensitif seperti token, service role key, atau data pribadi siswa asli.
+  - type: dropdown
+    id: komponen
+    attributes:
+      label: Komponen
+      options:
+        - Webapp manajemen
+        - APK Android
+        - Supabase / Edge Function
+        - Landing page
+        - Lainnya
+    validations:
+      required: true
+  - type: input
+    id: versi
+    attributes:
+      label: Versi / commit
+      placeholder: "v1.0.0 atau hash commit"
+  - type: textarea
+    id: deskripsi
+    attributes:
+      label: Deskripsi bug
+      description: Apa yang terjadi dan apa yang seharusnya terjadi?
+    validations:
+      required: true
+  - type: textarea
+    id: reproduksi
+    attributes:
+      label: Langkah reproduksi
+      placeholder: |
+        1. Buka ...
+        2. Klik ...
+        3. Lihat error ...
+    validations:
+      required: true
+  - type: textarea
+    id: lingkungan
+    attributes:
+      label: Lingkungan
+      placeholder: "Contoh: Chrome 131 / Android 14 / Node 24"
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue serupa sebelum membuat laporan ini.
+          required: true
+        - label: Laporan ini tidak memuat data sensitif.
+          required: true

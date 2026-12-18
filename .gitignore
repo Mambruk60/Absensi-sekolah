@@ -22,7 +22,11 @@ key.properties
 .env.local
 .env*.local
 
-# OS / editor
+# OS / editor / tooling
 .DS_Store
 Thumbs.db
 *.log
+.idea/
+.vscode/
+.impeccable/
+*.iml

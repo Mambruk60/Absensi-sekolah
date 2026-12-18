@@ -1,0 +1,42 @@
+name: Usul Fitur
+description: Usulkan fitur atau peningkatan untuk Absensi Sekolah.
+title: "[Fitur]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: komponen
+    attributes:
+      label: Komponen
+      options:
+        - Webapp manajemen
+        - APK Android
+        - Supabase / Edge Function
+        - Landing page
+        - Lainnya
+    validations:
+      required: true
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Masalah yang ingin diselesaikan
+      description: Situasi apa yang membuat fitur ini dibutuhkan?
+    validations:
+      required: true
+  - type: textarea
+    id: solusi
+    attributes:
+      label: Usulan solusi
+      description: Jelaskan perilaku yang diharapkan.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatif
+    attributes:
+      label: Alternatif yang sudah dipertimbangkan
+  - type: checkboxes
+    id: konfirmasi
+    attributes:
+      label: Konfirmasi
+      options:
+        - label: Saya sudah mencari issue serupa sebelum membuat usulan ini.
+          required: true
