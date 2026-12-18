@@ -12,6 +12,11 @@ build/
 .kotlin/
 android/local.properties
 
+# Android signing (JANGAN di-commit)
+*.jks
+*.keystore
+key.properties
+
 # Environment
 .env
 .env.local

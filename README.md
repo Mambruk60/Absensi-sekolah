@@ -93,6 +93,15 @@ flutter build apk --release \
 
 Hasil: `build/app/outputs/flutter-apk/app-release.apk`.
 
+### Signing release
+
+APK release ditandatangani keystore milik proyek ini:
+
+- `apps/mobile/android/app/upload-keystore.jks`
+- `apps/mobile/android/key.properties`
+
+Keduanya **sengaja tidak masuk git** (lihat `.gitignore`). Simpan dengan aman dan backup — tanpa keduanya, versi update APK tidak bisa ditandatangani dengan identitas yang sama (update di HP pengguna akan ditolak).
+
 ## Desain
 
 - Arah visual: **School Blue** (primer `#2563EB`, aksen `#F59E0B`), tema terang
@@ -100,6 +109,7 @@ Hasil: `build/app/outputs/flutter-apk/app-release.apk`.
 - Warna status: hadir hijau, terlambat kuning, izin biru, sakit ungu, alfa merah
 - Ikon: Lucide (web), Material Symbols (APK)
 - Chart: Recharts (donut hari ini, tren 14 hari, bar per kelas)
+- App icon & favicon: digenerate `apps/mobile/tool/generate_icon.ps1` (gradasi School Blue, kartu absen dengan centang, aksen kuning)
 
 ## Keamanan Absensi
 
@@ -115,7 +125,9 @@ Hasil: `build/app/outputs/flutter-apk/app-release.apk`.
 - [x] Fase 1: skema database + RLS + edge functions
 - [x] Fase 2: webapp inti (dashboard, data master, sesi, izin, laporan, pengaturan)
 - [x] Fase 3: APK inti (login, scan QR, selfie + GPS, riwayat, izin, profil)
-- [x] APK debug berhasil dibangun: `apps/mobile/build/app/outputs/apk/debug/app-debug.apk`
-- [ ] Fase 4: uji coba alur end-to-end dengan data nyata
-- [ ] Fase 5: notifikasi & penyempurnaan laporan
-- [ ] Fase 6: polish UI, app icon, build APK release, deploy webapp
+- [x] APK debug berhasil dibangun: `apps/mobile/build/app/outputs/flutter-apk/app-debug.apk`
+- [x] Uji end-to-end pada project Supabase nyata: login admin, pengaturan sekolah, sesi QR, validasi edge function (QR palsu, geofence, terlambat, dobel)
+- [x] App icon kustom + favicon web
+- [x] APK release bertanda tangan keystore sendiri: `app-release.apk`
+- [ ] Notifikasi (WhatsApp/email ke orang tua) & penyempurnaan laporan
+- [ ] Deploy webapp ke hosting
