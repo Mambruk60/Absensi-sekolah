@@ -1,10 +1,10 @@
 "use client";
 
-import { format } from "date-fns";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Card, Notice, PageHeader, Spinner } from "@/components/ui";
+import { jakartaDateKey } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { ClassRow } from "@/lib/types";
@@ -13,6 +13,7 @@ interface RecapRow {
   studentId: string;
   name: string;
   nis: string;
+  classId: string | null;
   className: string;
   hadir: number;
   terlambat: number;
@@ -22,10 +23,16 @@ interface RecapRow {
   total: number;
 }
 
+function csvCell(v: string | number): string {
+  let text = String(v);
+  // Cegah formula injection: sel yang diawali karakter formula dinetralkan
+  // dengan awalan apostrof.
+  if (/^[=+\-@|%\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
 function downloadCsv(filename: string, rows: (string | number)[][]) {
-  const csv = rows
-    .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","))
-    .join("\n");
+  const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -36,7 +43,8 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
 }
 
 export default function ReportPage() {
-  const [month, setMonth] = useState(format(new Date(), "yyyy-MM"));
+  const [month, setMonth] = useState(() => jakartaDateKey().slice(0, 7));
+  const monthValid = /^\d{4}-\d{2}$/.test(month);
   const [classId, setClassId] = useState("");
 
   const classes = useAsync(async () => {
@@ -46,54 +54,97 @@ export default function ReportPage() {
   });
 
   const recap = useAsync(async () => {
+    if (!/^\d{4}-\d{2}$/.test(month)) return [] as RecapRow[];
     const start = `${month}-01`;
-    const endDate = new Date(`${start}T00:00:00`);
-    endDate.setMonth(endDate.getMonth() + 1);
-    endDate.setDate(0);
-    const end = format(endDate, "yyyy-MM-dd");
+    const [y, mo] = month.split("-").map(Number);
+    const lastDay = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    const end = `${month}-${String(lastDay).padStart(2, "0")}`;
 
-    const [{ data: sessions, error: sErr }, { data: students, error: pErr }, { data: members }] =
-      await Promise.all([
-        supabase
-          .from("attendance_sessions")
-          .select("id")
-          .gte("session_date", start)
-          .lte("session_date", end),
-        supabase
-          .from("profiles")
-          .select("id, full_name, nis")
-          .eq("role", "siswa")
-          .order("full_name"),
-        supabase.from("class_members").select("class_id, student_id, classes(name)"),
-      ]);
-    if (sErr) throw new Error(sErr.message);
-    if (pErr) throw new Error(pErr.message);
+    const PAGE = 1000;
 
-    const sessionIds = (sessions ?? []).map((s) => s.id as string);
-    let records: { student_id: string; status: string }[] = [];
-    if (sessionIds.length > 0) {
+    const sessions: { id: string }[] = [];
+    for (let from = 0; ; from += PAGE) {
       const { data, error } = await supabase
-        .from("attendance_records")
-        .select("student_id, status")
-        .in("session_id", sessionIds);
+        .from("attendance_sessions")
+        .select("id")
+        .gte("session_date", start)
+        .lte("session_date", end)
+        .range(from, from + PAGE - 1);
       if (error) throw new Error(error.message);
-      records = (data ?? []) as typeof records;
+      sessions.push(...((data ?? []) as { id: string }[]));
+      if (!data || data.length < PAGE) break;
     }
 
-    const classByStudent = new Map<string, string>();
-    for (const m of members ?? []) {
-      const cls = (m.classes as unknown as { name: string } | null)?.name ?? "-";
-      classByStudent.set(m.student_id as string, cls);
+    const students: { id: string; full_name: string; nis: string | null }[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, full_name, nis")
+        .eq("role", "siswa")
+        .order("full_name")
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      students.push(
+        ...((data ?? []) as { id: string; full_name: string; nis: string | null }[])
+      );
+      if (!data || data.length < PAGE) break;
+    }
+
+    const members: {
+      class_id: string;
+      student_id: string;
+      classes: { name: string } | null;
+    }[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("class_members")
+        .select("class_id, student_id, classes(name)")
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      members.push(
+        ...((data ?? []) as unknown as typeof members)
+      );
+      if (!data || data.length < PAGE) break;
+    }
+
+    const sessionIds = sessions.map((s) => s.id);
+    const records: { student_id: string; status: string }[] = [];
+    for (let i = 0; i < sessionIds.length; i += 200) {
+      const chunk = sessionIds.slice(i, i + 200);
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase
+          .from("attendance_records")
+          .select("student_id, status")
+          .in("session_id", chunk)
+          .range(from, from + PAGE - 1);
+        if (error) throw new Error(error.message);
+        records.push(...((data ?? []) as typeof records));
+        if (!data || data.length < PAGE) break;
+      }
+    }
+
+    // Kelas utama per siswa (keanggotaan pertama menang).
+    const classByStudent = new Map<
+      string,
+      { classId: string; className: string }
+    >();
+    for (const m of members) {
+      if (classByStudent.has(m.student_id)) continue;
+      classByStudent.set(m.student_id, {
+        classId: m.class_id,
+        className: m.classes?.name ?? "-",
+      });
     }
 
     const byStudent = new Map<string, RecapRow>();
-    for (const s of students ?? []) {
-      const className = classByStudent.get(s.id as string) ?? "-";
-      byStudent.set(s.id as string, {
-        studentId: s.id as string,
-        name: (s.full_name as string) ?? "-",
-        nis: (s.nis as string) ?? "-",
-        className,
+    for (const s of students) {
+      const cls = classByStudent.get(s.id);
+      byStudent.set(s.id, {
+        studentId: s.id,
+        name: s.full_name ?? "-",
+        nis: s.nis ?? "-",
+        classId: cls?.classId ?? null,
+        className: cls?.className ?? "-",
         hadir: 0,
         terlambat: 0,
         izin: 0,
@@ -103,11 +154,12 @@ export default function ReportPage() {
       });
     }
 
+    const STATUSES = ["hadir", "terlambat", "izin", "sakit", "alfa"] as const;
     for (const r of records) {
       const row = byStudent.get(r.student_id);
       if (!row) continue;
-      if (r.status in row) {
-        row[r.status as "hadir" | "terlambat" | "izin" | "sakit" | "alfa"] += 1;
+      if ((STATUSES as readonly string[]).includes(r.status)) {
+        row[r.status as (typeof STATUSES)[number]] += 1;
       }
       row.total += 1;
     }
@@ -118,9 +170,8 @@ export default function ReportPage() {
   const filtered = useMemo(() => {
     const rows = recap.data ?? [];
     if (!classId) return rows;
-    const className = (classes.data ?? []).find((c) => c.id === classId)?.name;
-    return rows.filter((r) => r.className === className);
-  }, [recap.data, classId, classes.data]);
+    return rows.filter((r) => r.classId === classId);
+  }, [recap.data, classId]);
 
   const summary = useMemo(() => {
     const totals = filtered.reduce(
@@ -155,7 +206,9 @@ export default function ReportPage() {
         r.sakit,
         r.alfa,
         r.total,
-        r.total === 0 ? 0 : Math.round(((r.hadir + r.terlambat) / r.total) * 100),
+        r.total === 0
+          ? ""
+          : Math.round(((r.hadir + r.terlambat) / r.total) * 100),
       ]),
     ];
     downloadCsv(`laporan-absensi-${month}.csv`, rows);
@@ -169,7 +222,8 @@ export default function ReportPage() {
         action={
           <button
             onClick={exportCsv}
-            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark"
+            disabled={!monthValid}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-dark disabled:opacity-50"
           >
             <Download size={16} /> Export CSV
           </button>
@@ -201,6 +255,12 @@ export default function ReportPage() {
         </span>
       </Card>
 
+      {!monthValid && (
+        <div className="mb-4">
+          <Notice tone="error">Pilih bulan yang valid terlebih dahulu.</Notice>
+        </div>
+      )}
+
       {recap.loading ? (
         <Spinner />
       ) : recap.error ? (
@@ -230,7 +290,7 @@ export default function ReportPage() {
               {filtered.map((r) => {
                 const percent =
                   r.total === 0
-                    ? 0
+                    ? null
                     : Math.round(((r.hadir + r.terlambat) / r.total) * 100);
                 return (
                   <tr
@@ -248,17 +308,23 @@ export default function ReportPage() {
                     <td className="px-5 py-3 text-center">{r.sakit}</td>
                     <td className="px-5 py-3 text-center">{r.alfa}</td>
                     <td className="px-5 py-3">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
-                          <div
-                            className="h-full rounded-full bg-hadir"
-                            style={{ width: `${percent}%` }}
-                          />
-                        </div>
-                        <span className="w-9 text-right text-xs font-bold">
-                          {percent}%
+                      {percent === null ? (
+                        <span className="text-xs text-muted">
+                          — (belum ada catatan)
                         </span>
-                      </div>
+                      ) : (
+                        <div className="flex items-center justify-end gap-2">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+                            <div
+                              className="h-full rounded-full bg-hadir"
+                              style={{ width: `${percent}%` }}
+                            />
+                          </div>
+                          <span className="w-9 text-right text-xs font-bold">
+                            {percent}%
+                          </span>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
