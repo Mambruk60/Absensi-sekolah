@@ -41,6 +41,42 @@ class _ScanScreenState extends State<ScanScreen> {
     context.pushReplacement('/selfie', extra: raw);
   }
 
+  Future<void> _enterCode() async {
+    final controller = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Masukkan Kode'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          maxLength: 6,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '6 digit dari guru',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final v = controller.text.trim();
+              if (RegExp(r'^\d{6}$').hasMatch(v)) Navigator.pop(ctx, v);
+            },
+            child: const Text('Lanjut'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || code == null) return;
+    _handled = true;
+    await _controller.stop();
+    if (mounted) context.pushReplacement('/selfie', extra: code);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -106,17 +142,29 @@ class _ScanScreenState extends State<ScanScreen> {
                 ),
               ),
             ),
-          const Positioned(
+          Positioned(
             left: 0,
             right: 0,
-            bottom: 48,
-            child: Text(
-              'Arahkan kamera ke QR code',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+            bottom: 24,
+            child: Column(
+              children: [
+                const Text(
+                  'Arahkan kamera ke QR code',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _enterCode,
+                  icon: const Icon(Icons.dialpad, color: Colors.white),
+                  label: const Text(
+                    'Layar QR mati? Masukkan kode',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
             ),
           ),
         ],

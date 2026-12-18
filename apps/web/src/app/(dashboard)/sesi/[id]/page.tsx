@@ -72,6 +72,7 @@ export default function SessionDetailPage() {
   const sessionId = params.id;
 
   const [token, setToken] = useState<string>("");
+  const [shortCode, setShortCode] = useState<string>("");
   const [countdown, setCountdown] = useState(TOKEN_ROTATE_MS / 1000);
   const [projector, setProjector] = useState(false);
   const [tick, setTick] = useState(0);
@@ -82,6 +83,12 @@ export default function SessionDetailPage() {
     useState<{ tone: "error" | "success"; text: string } | null>(null);
   const [manualQuery, setManualQuery] = useState("");
   const manualSearchRef = useRef<HTMLInputElement>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkList, setBulkList] = useState<{ id: string; full_name: string; nis: string | null }[]>([]);
+  const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
+  const [bulkStatus, setBulkStatus] = useState("hadir");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkMessage, setBulkMessage] = useState<string | null>(null);
   const [rotateError, setRotateError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -193,7 +200,7 @@ export default function SessionDetailPage() {
       return;
     }
     const next = `${sessionId.replaceAll("-", "").slice(0, 8)}-${crypto.randomUUID()}`;
-    const { error } = await supabase.rpc("rotate_session_token", {
+    const { data: code, error } = await supabase.rpc("rotate_session_token", {
       p_session_id: sessionId,
       p_token: next,
     });
@@ -204,6 +211,7 @@ export default function SessionDetailPage() {
     }
     setRotateError(null);
     setToken(next);
+    setShortCode(typeof code === "string" ? code : "");
     setCountdown(TOKEN_ROTATE_MS / 1000);
   }, [sessionId, session.data]);
 
@@ -392,6 +400,59 @@ export default function SessionDetailPage() {
     });
     setCorrecting(null);
     setCorrectionReason("");
+    records.reload();
+  }
+
+  function openBulk() {
+    const row = session.data;
+    if (!row) return;
+    const all =
+      row.type === "mapel" && members.data
+        ? members.data.map((m) => ({
+            id: m.student_id,
+            full_name: m.profiles?.full_name ?? "Siswa",
+            nis: m.profiles?.nis ?? null,
+          }))
+        : (studentList.data ?? []);
+    setBulkList(all.filter((s) => !presentIds.has(s.id)));
+    setBulkSelected(new Set());
+    setBulkStatus("hadir");
+    setBulkMessage(null);
+    setBulkOpen(true);
+  }
+
+  async function applyBulk() {
+    if (bulkSelected.size === 0) {
+      setBulkMessage("Pilih minimal satu siswa.");
+      return;
+    }
+    setBulkBusy(true);
+    setBulkMessage(null);
+    const { data: userData } = await supabase.auth.getUser();
+    const rows = [...bulkSelected].map((id) => ({
+      session_id: sessionId,
+      student_id: id,
+      status: bulkStatus,
+      method: "manual",
+      marked_by: userData.user?.id,
+      notes: "Ditandai massal oleh staf",
+    }));
+    const { error } = await supabase
+      .from("attendance_records")
+      .upsert(rows, {
+        onConflict: "session_id,student_id",
+        ignoreDuplicates: true,
+      });
+    setBulkBusy(false);
+    if (error) {
+      setBulkMessage(friendlyDbError(error.message));
+      return;
+    }
+    setBulkOpen(false);
+    setActionNotice({
+      tone: "success",
+      text: `${rows.length} kehadiran tersimpan (yang sudah ada dilewati).`,
+    });
     records.reload();
   }
 
@@ -790,6 +851,14 @@ export default function SessionDetailPage() {
               <div className="mt-3 flex items-center justify-center gap-2 text-xs text-muted">
                 <Clock4 size={13} /> Kode baru dalam {countdown} detik
               </div>
+              {shortCode && (
+                <p className="mt-1 text-xs text-muted">
+                  Kode cadangan:{" "}
+                  <span className="font-mono text-base font-extrabold tracking-[0.25em] text-ink">
+                    {shortCode}
+                  </span>
+                </p>
+              )}
               <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
                 <div
                   className="h-full rounded-full bg-primary transition-all duration-1000"
@@ -875,9 +944,18 @@ export default function SessionDetailPage() {
       </div>
 
       <Card className="mt-5">
-        <h2 className="mb-1 flex items-center gap-2 text-sm font-bold">
-          <UserPlus size={16} className="text-primary" /> Tandai Manual
-        </h2>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-bold">
+            <UserPlus size={16} className="text-primary" /> Tandai Manual
+          </h2>
+          <button
+            onClick={openBulk}
+            disabled={!row.is_active}
+            className="rounded-lg border border-line px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+          >
+            Tandai Massal (yang belum absen)
+          </button>
+        </div>
         <p className="mb-3 text-xs text-muted">
           Untuk siswa yang HP-nya mati, tidak dibawa, atau GPS bermasalah.
           {!row.is_active && " Sesi sudah ditutup — penandaan dinonaktifkan."}
@@ -938,6 +1016,87 @@ export default function SessionDetailPage() {
           </button>
         </div>
       </Card>
+
+      <Modal
+        open={bulkOpen}
+        onClose={() => setBulkOpen(false)}
+        title="Tandai Massal"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            {bulkList.length} siswa belum punya catatan di sesi ini. Centang
+            yang ingin ditandai sekaligus.
+          </p>
+          {bulkMessage && <Notice tone="error">{bulkMessage}</Notice>}
+          <div className="max-h-64 overflow-y-auto rounded-xl border border-line">
+            {bulkList.length === 0 ? (
+              <p className="p-4 text-sm text-muted">Semua sudah tercatat. 🎉</p>
+            ) : (
+              bulkList.map((s) => (
+                <label
+                  key={s.id}
+                  className="flex min-h-[44px] cursor-pointer items-center gap-3 border-b border-line/60 px-3 py-2 text-sm last:border-0 hover:bg-slate-50"
+                >
+                  <input
+                    type="checkbox"
+                    checked={bulkSelected.has(s.id)}
+                    onChange={(e) => {
+                      const next = new Set(bulkSelected);
+                      if (e.target.checked) next.add(s.id);
+                      else next.delete(s.id);
+                      setBulkSelected(next);
+                    }}
+                    className="h-4 w-4"
+                  />
+                  <span className="flex-1">{s.full_name}</span>
+                  <span className="text-xs text-muted">{s.nis ?? ""}</span>
+                </label>
+              ))
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              onClick={() =>
+                setBulkSelected(
+                  bulkSelected.size === bulkList.length
+                    ? new Set()
+                    : new Set(bulkList.map((s) => s.id))
+                )
+              }
+              className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:bg-slate-50"
+            >
+              {bulkSelected.size === bulkList.length ? "Batal pilih semua" : "Pilih semua"}
+            </button>
+            <span className="text-xs text-muted">
+              {bulkSelected.size} dipilih
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="bulk-status" className="text-sm font-semibold">
+              Status
+            </label>
+            <select
+              id="bulk-status"
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+              className="rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="hadir">Hadir</option>
+              <option value="terlambat">Terlambat</option>
+              <option value="izin">Izin</option>
+              <option value="sakit">Sakit</option>
+              <option value="alfa">Alfa</option>
+            </select>
+            <button
+              onClick={() => void applyBulk()}
+              disabled={bulkBusy || bulkSelected.size === 0}
+              className="ml-auto rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+            >
+              {bulkBusy ? "Menyimpan..." : `Tandai ${bulkSelected.size} siswa`}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       <Modal
         open={!!correcting}

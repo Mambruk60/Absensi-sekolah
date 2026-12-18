@@ -37,6 +37,7 @@ export default function GateKioskPage() {
   const [sessions, setSessions] = useState<GateSession[]>([]);
   const [holiday, setHoliday] = useState<string | null>(null);
   const [token, setToken] = useState("");
+  const [shortCode, setShortCode] = useState("");
   const [countdown, setCountdown] = useState(ROTATE_MS / 1000);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -147,6 +148,7 @@ export default function GateKioskPage() {
   const chosenId = chosen?.id;
   useEffect(() => {
     setToken("");
+    setShortCode("");
   }, [chosenId]);
 
   const windowState = useMemo(() => {
@@ -160,12 +162,16 @@ export default function GateKioskPage() {
   const rotate = useCallback(async () => {
     if (!chosen || windowState !== "open") return;
     const next = `${chosen.id.replaceAll("-", "").slice(0, 8)}-${crypto.randomUUID()}`;
-    const { error: rotateError } = await supabase.rpc("rotate_session_token", {
-      p_session_id: chosen.id,
-      p_token: next,
-    });
+    const { data: code, error: rotateError } = await supabase.rpc(
+      "rotate_session_token",
+      {
+        p_session_id: chosen.id,
+        p_token: next,
+      }
+    );
     if (!rotateError) {
       setToken(next);
+      setShortCode(typeof code === "string" ? code : "");
       setCountdown(ROTATE_MS / 1000);
     }
   }, [chosen, windowState]);
@@ -265,6 +271,16 @@ export default function GateKioskPage() {
                     </div>
                   )}
                 </div>
+                {shortCode && (
+                  <div className="rounded-2xl bg-white/10 px-5 py-3 text-center">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-white/75">
+                      Kode cadangan (jika proyektor mati)
+                    </p>
+                    <p className="font-mono text-3xl font-extrabold tracking-[0.3em] tabular-nums">
+                      {shortCode}
+                    </p>
+                  </div>
+                )}
                 <div className="flex w-full max-w-sm items-center gap-3 text-white/80">
                   <Clock4 size={15} />
                   <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/20">

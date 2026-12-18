@@ -180,18 +180,19 @@ Deno.serve(async (req) => {
   // ---------- Validasi token QR & sesi ----------
   // Token berganti tiap 30 detik; token sebelumnya tetap diterima
   // sebentar agar siswa yang scan tepat saat rotasi tidak ditolak.
+  // Kode cadangan 6 digit (saat layar QR mati) dicari lewat short_code.
   const TOKEN_TTL_MS = 3 * 60 * 1000;
-  if (!/^[A-Za-z0-9-]{8,80}$/.test(token)) {
+  const isShortCode = /^\d{6}$/.test(token);
+  if (!isShortCode && !/^[A-Za-z0-9-]{8,80}$/.test(token)) {
     return fail("QR_INVALID", "QR tidak dikenali");
   }
   const nowIso = new Date().toISOString();
-  const { data: tokenRows } = await admin
-    .from("session_tokens")
-    .select(
-      "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, direction, class_id, starts_at, ends_at, is_active)"
-    )
-    .or(`token.eq.${token},prev_token.eq.${token}`)
-    .limit(1);
+  const tokenSelect =
+    "session_id, token, prev_token, updated_at, attendance_sessions!inner(id, school_id, type, label, direction, class_id, starts_at, ends_at, is_active)";
+  const tokenQuery = admin.from("session_tokens").select(tokenSelect);
+  const { data: tokenRows } = isShortCode
+    ? await tokenQuery.eq("short_code", token).limit(1)
+    : await tokenQuery.or(`token.eq.${token},prev_token.eq.${token}`).limit(1);
 
   const tokenRow = tokenRows?.[0];
   const session = (tokenRow as any)?.attendance_sessions;
