@@ -3,10 +3,12 @@
 import { format } from "date-fns";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   CheckCircle2,
   Clock4,
   Maximize2,
   Minimize2,
+  Pencil,
   Play,
   Plus,
   RefreshCw,
@@ -19,8 +21,9 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "react-qr-code";
 
-import { Card, ConfirmDialog, Notice, Spinner, StatusBadge } from "@/components/ui";
-import { fmtDate, fmtTime, jakartaWallTimeToDate } from "@/lib/format";
+import { Card, ConfirmDialog, Modal, Notice, Spinner, StatusBadge } from "@/components/ui";
+import { useAuth } from "@/lib/auth";
+import { fmtDate, fmtTime, friendlyDbError, jakartaWallTimeToDate } from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 import type { AttendanceSession } from "@/lib/types";
@@ -64,6 +67,7 @@ function isSessionStarted(s: SessionWithSchedule): boolean {
 }
 
 export default function SessionDetailPage() {
+  const { profile } = useAuth();
   const params = useParams<{ id: string }>();
   const sessionId = params.id;
 
@@ -81,8 +85,13 @@ export default function SessionDetailPage() {
   const [rotateError, setRotateError] = useState<string | null>(null);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
-  const [closePlan, setClosePlan] = useState<{ missing: number; total: number } | null>(null);
+  const [closePlan, setClosePlan] = useState<{ missing: number; total: number; izinCount: number } | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [actionNotice, setActionNotice] = useState<{ tone: "error" | "success"; text: string } | null>(null);
+  const [correcting, setCorrecting] = useState<RecordRow | null>(null);
+  const [correctionStatus, setCorrectionStatus] = useState("hadir");
+  const [correctionReason, setCorrectionReason] = useState("");
+  const [correctionBusy, setCorrectionBusy] = useState(false);
   const [studentTotal, setStudentTotal] = useState<number | null>(null);
 
   const studentList = useAsync(async () => {
@@ -251,7 +260,7 @@ export default function SessionDetailPage() {
       .select("id");
     setActionBusy(false);
     if (error) {
-      setCloseError(error.message);
+      setCloseError(friendlyDbError(error.message));
       return;
     }
     if (!data || data.length === 0) {
@@ -277,7 +286,7 @@ export default function SessionDetailPage() {
       .select("id");
     setActionBusy(false);
     if (error) {
-      setCloseError(error.message);
+      setCloseError(friendlyDbError(error.message));
       return;
     }
     if (!data || data.length === 0) {
@@ -287,6 +296,103 @@ export default function SessionDetailPage() {
       return;
     }
     session.reload();
+  }
+
+  /** Peta student_id -> jenis izin ("izin"/"sakit") dari pengajuan DISETUJUI
+   *  yang mencakup tanggal sesi. Tanpa studentIds: semua pengajuan tanggal itu. */
+  async function fetchApprovedLeaveMap(
+    date: string,
+    studentIds?: string[]
+  ): Promise<Map<string, string>> {
+    const map = new Map<string, string>();
+    const chunks =
+      studentIds && studentIds.length > 0
+        ? Array.from(
+            { length: Math.ceil(studentIds.length / 200) },
+            (_, i) => studentIds.slice(i * 200, i * 200 + 200)
+          )
+        : [undefined];
+    for (const chunk of chunks) {
+      let query = supabase
+        .from("leave_requests")
+        .select("student_id, type")
+        .eq("status", "approved")
+        .lte("start_date", date)
+        .gte("end_date", date);
+      if (chunk) query = query.in("student_id", chunk);
+      const { data, error } = await query;
+      if (error) throw new Error(friendlyDbError(error.message));
+      for (const row of data ?? []) {
+        map.set(row.student_id as string, row.type as string);
+      }
+    }
+    return map;
+  }
+
+  async function takeoverSession() {
+    const row = session.data;
+    if (!row || actionBusy || !profile) return;
+    setActionBusy(true);
+    setActionNotice(null);
+    const { data, error } = await supabase.rpc("takeover_session", {
+      p_session_id: row.id,
+      p_teacher_id: profile.id,
+    });
+    setActionBusy(false);
+    if (error) {
+      setActionNotice({ tone: "error", text: friendlyDbError(error.message) });
+      return;
+    }
+    if (data === false) {
+      setActionNotice({
+        tone: "error",
+        text: "Tidak bisa mengambil alih: sesi sudah ditutup atau kamu bukan staf sekolah ini.",
+      });
+      return;
+    }
+    setActionNotice({
+      tone: "success",
+      text: "Kamu sekarang guru pengampu sesi ini dan bisa memulainya.",
+    });
+    session.reload();
+  }
+
+  async function correctRecord() {
+    const rec = correcting;
+    if (!rec || correctionBusy) return;
+    if (!correctionReason.trim()) {
+      setActionNotice({ tone: "error", text: "Alasan koreksi wajib diisi." });
+      return;
+    }
+    setCorrectionBusy(true);
+    setActionNotice(null);
+    const { data, error } = await supabase
+      .from("attendance_records")
+      .update({
+        status: correctionStatus,
+        notes: `Koreksi: ${correctionReason.trim()}`,
+      })
+      .eq("id", rec.id)
+      .select("id");
+    setCorrectionBusy(false);
+    if (error) {
+      setActionNotice({ tone: "error", text: friendlyDbError(error.message) });
+      return;
+    }
+    if (!data || data.length === 0) {
+      setActionNotice({
+        tone: "error",
+        text: "Koreksi tidak tersimpan. Hanya staf sekolah yang berhak.",
+      });
+      return;
+    }
+    setActionNotice({
+      tone: "success",
+      text: "Status kehadiran dikoreksi (perubahan tercatat di audit log).",
+    });
+    setCorrecting(null);
+    setCorrectionReason("");
+    records.reload();
   }
 
   async function prepareClose() {
@@ -305,6 +411,7 @@ export default function SessionDetailPage() {
       );
       let missing = 0;
       let total = 0;
+      let izinCount = 0;
       if (row.type === "mapel" && row.class_id) {
         const { data: freshMembers, error: memError } = await supabase
           .from("class_members")
@@ -312,11 +419,22 @@ export default function SessionDetailPage() {
           .eq("class_id", row.class_id);
         if (memError) throw new Error(memError.message);
         total = freshMembers?.length ?? 0;
-        missing = (freshMembers ?? []).filter(
-          (m) => !freshPresent.has(m.student_id as string)
+        const missingIds = (freshMembers ?? [])
+          .map((m) => m.student_id as string)
+          .filter((id) => !freshPresent.has(id));
+        missing = missingIds.length;
+        const leaveMap = await fetchApprovedLeaveMap(
+          row.session_date,
+          missingIds
+        );
+        izinCount = leaveMap.size;
+      } else if (row.type === "gerbang") {
+        const leaveMap = await fetchApprovedLeaveMap(row.session_date);
+        izinCount = [...leaveMap.keys()].filter(
+          (id) => !freshPresent.has(id)
         ).length;
       }
-      setClosePlan({ missing, total });
+      setClosePlan({ missing, total, izinCount });
     } catch (e) {
       setCloseError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -340,32 +458,82 @@ export default function SessionDetailPage() {
         (freshRecords ?? []).map((r) => r.student_id as string)
       );
 
+      const { data: userData } = await supabase.auth.getUser();
+      const baseRecord = (studentId: string) => ({
+        session_id: row.id,
+        student_id: studentId,
+        method: "manual",
+        marked_by: userData.user?.id,
+      });
+
       if (row.type === "mapel" && row.class_id) {
         const { data: freshMembers, error: memError } = await supabase
           .from("class_members")
           .select("student_id")
           .eq("class_id", row.class_id);
         if (memError) throw new Error(memError.message);
-        const missing = (freshMembers ?? []).filter(
-          (m) => !freshPresent.has(m.student_id as string)
+        const missingIds = (freshMembers ?? [])
+          .map((m) => m.student_id as string)
+          .filter((id) => !freshPresent.has(id));
+
+        // Pengajuan izin/sakit yang disetujui dicatat sebagai izin,
+        // sisanya baru menjadi Alfa.
+        const leaveMap = await fetchApprovedLeaveMap(
+          row.session_date,
+          missingIds
         );
-        if (missing.length > 0) {
-          const { data: userData } = await supabase.auth.getUser();
+        const izinRows = missingIds
+          .filter((id) => leaveMap.has(id))
+          .map((id) => ({
+            ...baseRecord(id),
+            status: leaveMap.get(id) as string,
+            notes: "Izin disetujui — dicatat otomatis saat sesi ditutup",
+          }));
+        if (izinRows.length > 0) {
+          const { error: izinError } = await supabase
+            .from("attendance_records")
+            .insert(izinRows);
+          if (izinError) {
+            throw new Error(
+              `Gagal mencatat izin: ${izinError.message}. Sesi TIDAK ditutup.`
+            );
+          }
+        }
+
+        const alfaRows = missingIds
+          .filter((id) => !leaveMap.has(id))
+          .map((id) => ({
+            ...baseRecord(id),
+            status: "alfa",
+            notes: "Ditutup sesi tanpa absen",
+          }));
+        if (alfaRows.length > 0) {
           const { error: alfaError } = await supabase
             .from("attendance_records")
-            .insert(
-              missing.map((m) => ({
-                session_id: row.id,
-                student_id: m.student_id as string,
-                status: "alfa",
-                method: "manual",
-                marked_by: userData.user?.id,
-                notes: "Ditutup sesi tanpa absen",
-              }))
-            );
+            .insert(alfaRows);
           if (alfaError) {
             throw new Error(
               `Gagal menandai Alfa: ${alfaError.message}. Sesi TIDAK ditutup.`
+            );
+          }
+        }
+      } else if (row.type === "gerbang") {
+        // Catat izin siswa berizin hari ini yang belum punya catatan.
+        const leaveMap = await fetchApprovedLeaveMap(row.session_date);
+        const izinRows = [...leaveMap.entries()]
+          .filter(([studentId]) => !freshPresent.has(studentId))
+          .map(([studentId, type]) => ({
+            ...baseRecord(studentId),
+            status: type,
+            notes: "Izin disetujui — dicatat otomatis saat sesi ditutup",
+          }));
+        if (izinRows.length > 0) {
+          const { error: izinError } = await supabase
+            .from("attendance_records")
+            .insert(izinRows);
+          if (izinError) {
+            throw new Error(
+              `Gagal mencatat izin: ${izinError.message}. Sesi TIDAK ditutup.`
             );
           }
         }
@@ -544,6 +712,9 @@ export default function SessionDetailPage() {
       </div>
 
       {closeError && <Notice tone="error">{closeError}</Notice>}
+      {actionNotice && (
+        <Notice tone={actionNotice.tone}>{actionNotice.text}</Notice>
+      )}
       {rotateError && row.is_active && (
         <Notice tone="error">
           QR gagal diperbarui: {rotateError}. Kode di layar mungkin sudah tidak
@@ -589,6 +760,16 @@ export default function SessionDetailPage() {
                   (15 menit sebelum jadwal).
                 </p>
               )}
+              <button
+                onClick={() => void takeoverSession()}
+                disabled={actionBusy || !profile}
+                className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-line bg-white px-5 py-2.5 text-sm font-semibold transition hover:bg-slate-50 disabled:opacity-60"
+              >
+                <ArrowLeftRight size={16} /> Ambil Alih Sesi
+              </button>
+              <p className="mt-2 text-xs text-muted">
+                Guru pengganti? Ambil alih lalu tekan Mulai Sesi.
+              </p>
             </div>
           ) : (
             <>
@@ -665,7 +846,20 @@ export default function SessionDetailPage() {
                       </p>
                     </div>
                   </div>
-                  <StatusBadge status={r.status} />
+                  <div className="flex items-center gap-1">
+                    <StatusBadge status={r.status} />
+                    <button
+                      onClick={() => {
+                        setCorrecting(r);
+                        setCorrectionStatus(r.status);
+                        setCorrectionReason("");
+                      }}
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg p-1.5 text-muted transition hover:bg-slate-100 hover:text-primary"
+                      aria-label={`Koreksi kehadiran ${r.profiles?.full_name ?? "siswa"}`}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -745,6 +939,54 @@ export default function SessionDetailPage() {
         </div>
       </Card>
 
+      <Modal
+        open={!!correcting}
+        onClose={() => setCorrecting(null)}
+        title="Koreksi Kehadiran"
+      >
+        <div className="space-y-4">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
+            {correcting?.profiles?.full_name ?? "Siswa"} • status saat ini{" "}
+            <StatusBadge status={correcting?.status ?? "-"} />
+          </p>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold">
+              Status Baru
+            </span>
+            <select
+              value={correctionStatus}
+              onChange={(e) => setCorrectionStatus(e.target.value)}
+              className="w-full rounded-xl border border-line px-3 py-2 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="hadir">Hadir</option>
+              <option value="terlambat">Terlambat</option>
+              <option value="izin">Izin</option>
+              <option value="sakit">Sakit</option>
+              <option value="alfa">Alfa</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold">
+              Alasan Koreksi *
+            </span>
+            <textarea
+              rows={3}
+              value={correctionReason}
+              onChange={(e) => setCorrectionReason(e.target.value)}
+              placeholder="Contoh: salah scan, seharusnya izin dari wali kelas"
+              className="w-full rounded-xl border border-line px-3 py-2 text-sm outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20"
+            />
+          </label>
+          <button
+            onClick={() => void correctRecord()}
+            disabled={correctionBusy}
+            className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+          >
+            {correctionBusy ? "Menyimpan..." : "Simpan Koreksi"}
+          </button>
+        </div>
+      </Modal>
+
       <ConfirmDialog
         open={!!closePlan}
         onClose={() => setClosePlan(null)}
@@ -758,11 +1000,20 @@ export default function SessionDetailPage() {
                 {closePlan?.missing} dari {closePlan?.total} siswa
               </strong>{" "}
               yang belum tercatat akan ditandai{" "}
-              <strong className="text-ink">Alfa</strong>. Tindakan ini menutup
-              sesi untuk selamanya.
+              <strong className="text-ink">Alfa</strong>
+              {closePlan && closePlan.izinCount > 0
+                ? `, kecuali ${closePlan.izinCount} siswa dengan izin/sakit disetujui (dicatat sebagai izin)`
+                : ""}
+              . Tindakan ini menutup sesi untuk selamanya.
             </>
           ) : (
-            "Sesi gerbang ditutup. Siswa yang belum scan tidak otomatis ditandai Alfa."
+            <>
+              Sesi gerbang ditutup
+              {closePlan && closePlan.izinCount > 0
+                ? `; ${closePlan.izinCount} siswa berizin hari ini yang belum absen akan dicatat sebagai izin`
+                : ""}
+              . Siswa lain yang belum scan tidak ditandai Alfa.
+            </>
           )
         }
         confirmLabel="Ya, tutup sesi"

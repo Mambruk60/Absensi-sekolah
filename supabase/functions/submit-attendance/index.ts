@@ -2,6 +2,7 @@
 // submit-attendance
 // Edge function: validasi QR + GPS + selfie, lalu simpan absensi.
 // Semua validasi dilakukan di server; aplikasi hanya pengirim data.
+// Setiap penolakan dicatat di attendance_attempts untuk diagnosa.
 //
 // Body JSON:
 //   {
@@ -88,6 +89,29 @@ Deno.serve(async (req) => {
   }
   const userId = userData.user.id;
 
+  // Konteks untuk log penolakan.
+  const attemptCtx: {
+    schoolId: string | null;
+    sessionId: string | null;
+    distance: number | null;
+  } = { schoolId: null, sessionId: null, distance: null };
+
+  /** Catat penolakan (best effort, tidak boleh menggagalkan respons). */
+  async function reject(code: string, message: string, status = 400): Promise<Response> {
+    try {
+      await admin.from("attendance_attempts").insert({
+        school_id: attemptCtx.schoolId,
+        student_id: userId,
+        session_id: attemptCtx.sessionId,
+        code,
+        distance_m: attemptCtx.distance,
+      });
+    } catch {
+      // abaikan kegagalan logging
+    }
+    return fail(code, message, status);
+  }
+
   // ---------- Parse body ----------
   let body: Record<string, unknown>;
   try {
@@ -127,14 +151,16 @@ Deno.serve(async (req) => {
     .eq("id", userId)
     .single();
 
+  attemptCtx.schoolId = profile?.school_id ?? null;
+
   if (!profile || !profile.school_id) {
     return fail("NO_PROFILE", "Akun belum terhubung ke sekolah", 403);
   }
   if (!profile.is_active) {
-    return fail("INACTIVE", "Akun dinonaktifkan", 403);
+    return await reject("INACTIVE", "Akun dinonaktifkan", 403);
   }
   if (profile.role !== "siswa") {
-    return fail(
+    return await reject(
       "FORBIDDEN_ROLE",
       "Akun staf tidak bisa absen lewat QR. Absensi staf dicatat manual oleh admin.",
       403
@@ -148,7 +174,7 @@ Deno.serve(async (req) => {
     .single();
 
   if (!school || school.latitude == null || school.longitude == null) {
-    return fail("NO_SCHOOL_LOCATION", "Lokasi sekolah belum diatur oleh admin");
+    return await reject("NO_SCHOOL_LOCATION", "Lokasi sekolah belum diatur oleh admin");
   }
 
   // ---------- Validasi token QR & sesi ----------
@@ -172,11 +198,12 @@ Deno.serve(async (req) => {
   if (!tokenRow || !session) {
     return fail("QR_INVALID", "QR tidak dikenali");
   }
+  attemptCtx.sessionId = session.id;
   if (Date.now() - new Date(tokenRow.updated_at).getTime() > TOKEN_TTL_MS) {
-    return fail("QR_EXPIRED", "QR sudah kedaluwarsa. Scan ulang QR terbaru.");
+    return await reject("QR_EXPIRED", "QR sudah kedaluwarsa. Scan ulang QR terbaru.");
   }
   if (session.school_id !== profile.school_id) {
-    return fail("WRONG_SCHOOL", "QR bukan untuk sekolahmu", 403);
+    return await reject("WRONG_SCHOOL", "QR bukan untuk sekolahmu", 403);
   }
   const nowMs = Date.now();
   if (
@@ -184,7 +211,7 @@ Deno.serve(async (req) => {
     nowMs < Date.parse(session.starts_at) ||
     nowMs > Date.parse(session.ends_at)
   ) {
-    return fail("SESSION_CLOSED", "Sesi absensi sudah berakhir");
+    return await reject("SESSION_CLOSED", "Sesi absensi sudah berakhir");
   }
 
   // Sesi mapel hanya untuk anggota kelas tersebut.
@@ -196,16 +223,17 @@ Deno.serve(async (req) => {
       .eq("student_id", userId)
       .maybeSingle();
     if (!membership) {
-      return fail("NOT_MEMBER", "Kamu bukan anggota kelas untuk sesi ini", 403);
+      return await reject("NOT_MEMBER", "Kamu bukan anggota kelas untuk sesi ini", 403);
     }
   }
 
   // ---------- Geofence ----------
   const distance = distanceMeters(latitude, longitude, school.latitude, school.longitude);
+  attemptCtx.distance = Math.round(distance * 10) / 10;
   if (distance > school.radius_m) {
-    return fail(
+    return await reject(
       "OUT_OF_RANGE",
-      `Kamu berada ${Math.round(distance)} m dari sekolah (maks ${school.radius_m} m)`,
+      `Kamu berada ${Math.round(distance)} m dari sekolah (maks ${school.radius_m} m)`
     );
   }
 
@@ -220,10 +248,14 @@ Deno.serve(async (req) => {
       .from("devices")
       .insert({ profile_id: userId, device_id: deviceId, label: "Android" });
     if (devErr) {
-      return fail("DEVICE_TAKEN", "Perangkat ini sudah dipakai akun lain", 403);
+      return await reject("DEVICE_TAKEN", "Perangkat ini sudah dipakai akun lain", 403);
     }
   } else if (!devices.some((d) => d.device_id === deviceId)) {
-    return fail("WRONG_DEVICE", "Absen hanya bisa dari HP yang terdaftar. Hubungi admin.", 403);
+    return await reject(
+      "WRONG_DEVICE",
+      "Absen hanya bisa dari HP yang terdaftar. Hubungi admin.",
+      403
+    );
   } else {
     await admin.from("devices").update({ last_seen_at: nowIso }).eq("profile_id", userId);
   }
@@ -236,7 +268,7 @@ Deno.serve(async (req) => {
     .eq("student_id", userId)
     .maybeSingle();
   if (existing) {
-    return fail("ALREADY", "Kamu sudah absen di sesi ini");
+    return await reject("ALREADY", "Kamu sudah absen di sesi ini");
   }
 
   // ---------- Status hadir / terlambat ----------
@@ -257,19 +289,19 @@ Deno.serve(async (req) => {
   try {
     bytes = Uint8Array.from(atob(selfieBase64), (c) => c.charCodeAt(0));
   } catch {
-    return fail("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
+    return await reject("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
   }
   const isJpeg =
     bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   if (!isJpeg || bytes.length < 100) {
-    return fail("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
+    return await reject("SELFIE_INVALID", "Foto tidak valid. Ambil selfie ulang.");
   }
 
   const { error: uploadError } = await admin.storage
     .from("selfies")
     .upload(path, bytes, { contentType: "image/jpeg", upsert: false });
   if (uploadError) {
-    return fail("UPLOAD", "Gagal menyimpan foto. Coba lagi.", 500);
+    return await reject("UPLOAD", "Gagal menyimpan foto. Coba lagi.", 500);
   }
 
   // ---------- Simpan kehadiran ----------
@@ -281,7 +313,7 @@ Deno.serve(async (req) => {
     checked_at: nowIso,
     latitude,
     longitude,
-    distance_m: Math.round(distance * 10) / 10,
+    distance_m: attemptCtx.distance,
     selfie_path: path,
   });
 
@@ -289,9 +321,9 @@ Deno.serve(async (req) => {
     // Jangan tinggalkan selfie yatim di storage.
     await admin.storage.from("selfies").remove([path]);
     if (insertError.code === "23505") {
-      return fail("ALREADY", "Kamu sudah absen di sesi ini");
+      return await reject("ALREADY", "Kamu sudah absen di sesi ini");
     }
-    return fail("SAVE", "Gagal menyimpan absensi", 500);
+    return await reject("SAVE", "Gagal menyimpan absensi", 500);
   }
 
   return json({

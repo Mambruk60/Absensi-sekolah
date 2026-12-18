@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Pencil, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Copy, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -66,6 +66,14 @@ export default function SchedulePage() {
   const [form, setForm] = useState(emptyForm);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<ScheduleRow | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importReport, setImportReport] = useState<{ success: number; errors: string[] } | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copySourceId, setCopySourceId] = useState("");
+  const [copySkipExisting, setCopySkipExisting] = useState(true);
+  const [copyBusy, setCopyBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "error" | "success"; text: string } | null>(null);
 
   const activeSemester = useAsync(async () => {
@@ -99,6 +107,15 @@ export default function SchedulePage() {
       .order("full_name");
     if (error) throw new Error(error.message);
     return (data ?? []) as Profile[];
+  });
+
+  const allSemesters = useAsync(async () => {
+    const { data, error } = await supabase
+      .from("semesters")
+      .select("id, name, is_active")
+      .order("start_date", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as Semester[];
   });
 
   const schedules = useAsync(async () => {
@@ -233,6 +250,142 @@ export default function SchedulePage() {
     }
   }
 
+  async function runImport() {
+    const semesterId = activeSemester.data?.id;
+    if (!semesterId) return;
+    setImportBusy(true);
+    setImportReport(null);
+    const errors: string[] = [];
+    const rows: Record<string, unknown>[] = [];
+    const lines = importText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .filter((l) => !l.toLowerCase().startsWith("hari,"));
+
+    lines.forEach((line, idx) => {
+      const n = idx + 1;
+      const [dayRaw, startRaw, endRaw, subjectRaw, teacherRaw = "", classRaw] =
+        line.split(",").map((p) => p.trim());
+      const day = DAYS.find(
+        (d) =>
+          d.label.toLowerCase() === (dayRaw ?? "").toLowerCase() ||
+          String(d.value) === dayRaw
+      );
+      const subject = (subjects.data ?? []).find(
+        (s) => s.name.toLowerCase() === (subjectRaw ?? "").toLowerCase()
+      );
+      const klass = (classes.data ?? []).find(
+        (c) => c.name.toLowerCase() === (classRaw ?? "").toLowerCase()
+      );
+      const teacher =
+        teacherRaw && teacherRaw !== "-"
+          ? (teachers.data ?? []).find((t) =>
+              t.full_name.toLowerCase().includes(teacherRaw.toLowerCase())
+            )
+          : undefined;
+      const timeOk =
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(startRaw ?? "") &&
+        /^([01]\d|2[0-3]):[0-5]\d$/.test(endRaw ?? "") &&
+        endRaw > startRaw;
+      const teacherMissing = Boolean(teacherRaw) && teacherRaw !== "-" && !teacher;
+      if (!day || !subject || !klass || !timeOk || teacherMissing) {
+        errors.push(
+          `Baris ${n}: ` +
+            [
+              !day ? "hari tidak dikenal" : null,
+              !timeOk ? "jam mulai/selesai tidak valid" : null,
+              !subject ? "mapel tidak ditemukan" : null,
+              !klass ? "kelas tidak ditemukan" : null,
+              teacherMissing ? "guru tidak ditemukan" : null,
+            ]
+              .filter(Boolean)
+              .join(", ")
+        );
+        return;
+      }
+      rows.push({
+        semester_id: semesterId,
+        class_id: klass!.id,
+        subject_id: subject!.id,
+        teacher_id: teacher?.id ?? null,
+        day_of_week: day!.value,
+        start_time: startRaw,
+        end_time: endRaw,
+      });
+    });
+
+    let success = 0;
+    if (rows.length > 0) {
+      const { error } = await supabase.from("schedules").insert(rows);
+      if (error) errors.push(`Gagal menyimpan: ${friendlyDbError(error.message)}`);
+      else success = rows.length;
+    }
+    setImportBusy(false);
+    setImportReport({ success, errors });
+    schedules.reload();
+  }
+
+  async function runCopy() {
+    const targetId = activeSemester.data?.id;
+    if (!targetId || !copySourceId) {
+      setMessage({ tone: "error", text: "Pilih semester sumber dulu." });
+      return;
+    }
+    setCopyBusy(true);
+    setMessage(null);
+    try {
+      const { data: source, error } = await supabase
+        .from("schedules")
+        .select("*")
+        .eq("semester_id", copySourceId);
+      if (error) throw new Error(error.message);
+
+      const { data: existing, error: existingError } = await supabase
+        .from("schedules")
+        .select("class_id, day_of_week, start_time")
+        .eq("semester_id", targetId);
+      if (existingError) throw new Error(existingError.message);
+      const key = (r: { class_id: string; day_of_week: number; start_time: string }) =>
+        `${r.class_id}|${r.day_of_week}|${String(r.start_time).slice(0, 5)}`;
+      const existingKeys = new Set((existing ?? []).map(key));
+
+      const toInsert = (source ?? [])
+        .filter((r) => !(copySkipExisting && existingKeys.has(key(r as never))))
+        .map((r) => ({
+          semester_id: targetId,
+          class_id: r.class_id,
+          subject_id: r.subject_id,
+          teacher_id: r.teacher_id,
+          day_of_week: r.day_of_week,
+          start_time: r.start_time,
+          end_time: r.end_time,
+        }));
+
+      if (toInsert.length === 0) {
+        setMessage({ tone: "error", text: "Tidak ada jadwal baru untuk disalin." });
+        return;
+      }
+      const { error: insertError } = await supabase
+        .from("schedules")
+        .insert(toInsert);
+      if (insertError) throw new Error(friendlyDbError(insertError.message));
+      setMessage({
+        tone: "success",
+        text: `${toInsert.length} jadwal disalin ke semester aktif.`,
+      });
+      setCopyOpen(false);
+      schedules.reload();
+    } catch (e) {
+      setMessage({
+        tone: "error",
+        text: e instanceof Error ? e.message : String(e),
+      });
+    } finally {
+      setCopyBusy(false);
+    }
+  }
+
   const className = (id: string) =>
     (classes.data ?? []).find((c) => c.id === id)?.name ?? "-";
 
@@ -246,8 +399,24 @@ export default function SchedulePage() {
             : "Belum ada semester aktif."
         }
         action={
-          <button
-            onClick={() => openCreate()}
+          <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                setImportOpen(true);
+                setImportReport(null);
+              }}
+              className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50"
+            >
+              <Upload size={16} /> Import
+            </button>
+            <button
+              onClick={() => setCopyOpen(true)}
+              className="flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50"
+            >
+              <Copy size={16} /> Salin Semester
+            </button>
+            <button
+              onClick={() => openCreate()}
             disabled={
               activeSemester.loading ||
               !!activeSemester.error ||
@@ -259,6 +428,7 @@ export default function SchedulePage() {
           >
             <Plus size={16} /> Tambah Jadwal
           </button>
+          </div>
         }
       />
 
@@ -430,6 +600,100 @@ export default function SchedulePage() {
         confirmLabel="Ya, hapus jadwal"
         danger
       />
+
+      <Modal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import Jadwal"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            Satu baris per jadwal, format:
+            <code className="mx-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+              Hari,Jam Mulai,Jam Selesai,Mapel,Guru,Kelas
+            </code>
+            (baris judul opsional dibuang). Guru boleh kosong atau “-”.
+          </p>
+          <pre className="rounded-xl bg-slate-900 p-3 text-xs text-slate-100">
+{`Senin,07:00,08:30,Matematika,Budi Santoso,X IPA 1
+Senin,08:30,10:00,Bahasa Indonesia,-,X IPA 1
+Selasa,07:00,08:30,Fisika,Budi Santoso,X IPA 1`}
+          </pre>
+          <textarea
+            rows={8}
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            placeholder="Tempel isi CSV/Excel di sini..."
+            className="w-full rounded-xl border border-line px-3 py-2 font-mono text-xs outline-none placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+          {importReport && (
+            <Notice
+              tone={importReport.errors.length > 0 ? "error" : "success"}
+            >
+              {importReport.success} jadwal tersimpan.
+              {importReport.errors.length > 0 && (
+                <ul className="mt-1 list-inside list-disc text-xs">
+                  {importReport.errors.slice(0, 8).map((e) => (
+                    <li key={e}>{e}</li>
+                  ))}
+                </ul>
+              )}
+            </Notice>
+          )}
+          <button
+            onClick={() => void runImport()}
+            disabled={importBusy || !importText.trim()}
+            className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+          >
+            {importBusy ? "Mengimpor..." : "Import ke Semester Aktif"}
+          </button>
+        </div>
+      </Modal>
+
+      <Modal
+        open={copyOpen}
+        onClose={() => setCopyOpen(false)}
+        title="Salin Jadwal dari Semester Lain"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-muted">
+            Menyalin jadwal semester sumber ke semester aktif (
+            {activeSemester.data?.name ?? "-"}).
+          </p>
+          <Field label="Semester Sumber">
+            <select
+              className={inputClass}
+              value={copySourceId}
+              onChange={(e) => setCopySourceId(e.target.value)}
+            >
+              <option value="">- Pilih semester -</option>
+              {(allSemesters.data ?? [])
+                .filter((s) => !s.is_active)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={copySkipExisting}
+              onChange={(e) => setCopySkipExisting(e.target.checked)}
+              className="h-4 w-4"
+            />
+            Lewati jadwal yang sudah ada di semester aktif
+          </label>
+          <button
+            onClick={() => void runCopy()}
+            disabled={copyBusy || !copySourceId}
+            className="w-full rounded-xl bg-primary py-2.5 text-sm font-bold text-white transition hover:bg-primary-dark disabled:opacity-60"
+          >
+            {copyBusy ? "Menyalin..." : "Salin Sekarang"}
+          </button>
+        </div>
+      </Modal>
 
       <Modal
         open={modalOpen}

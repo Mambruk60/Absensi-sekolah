@@ -40,6 +40,7 @@ export default function GateKioskPage() {
   const [countdown, setCountdown] = useState(ROTATE_MS / 1000);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempts, setAttempts] = useState<[string, number][]>([]);
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -83,6 +84,19 @@ export default function GateKioskPage() {
     setError(listError?.message ?? ensureErrorMessage);
     setSessions((data ?? []) as GateSession[]);
     setReady(true);
+
+    // Ringkasan penolakan absen hari ini (diagnosa gerbang).
+    const { data: attemptRows } = await supabase
+      .from("attendance_attempts")
+      .select("code")
+      .gte("created_at", new Date(`${today}T00:00:00+07:00`).toISOString())
+      .limit(500);
+    const counts = new Map<string, number>();
+    for (const a of attemptRows ?? []) {
+      const code = a.code as string;
+      counts.set(code, (counts.get(code) ?? 0) + 1);
+    }
+    setAttempts([...counts.entries()].sort((a, b) => b[1] - a[1]));
   }, [isStaff]);
 
   useEffect(() => {
@@ -266,6 +280,15 @@ export default function GateKioskPage() {
                 <p className="text-center text-sm text-white/95">
                   Scan QR ini dengan aplikasi Absensi Sekolah, lalu ambil selfie.
                 </p>
+                {attempts.length > 0 && (
+                  <div className="w-full max-w-sm rounded-xl bg-white/10 px-4 py-2.5 text-center text-xs text-white/85">
+                    <span className="font-bold">Penolakan hari ini: </span>
+                    {attempts
+                      .slice(0, 5)
+                      .map(([code, count]) => `${code} ${count}`)
+                      .join(" · ")}
+                  </div>
+                )}
               </>
             ) : (
               <div className="rounded-3xl bg-white p-10 text-center text-slate-800 shadow-2xl">
