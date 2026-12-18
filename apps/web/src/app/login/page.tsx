@@ -35,6 +35,7 @@ export default function LoginPage() {
       setBusy(false);
       return;
     }
+    setBusy(false);
     router.replace("/");
   }
 
@@ -93,6 +94,7 @@ export default function LoginPage() {
               />
               <input
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -111,6 +113,7 @@ export default function LoginPage() {
               />
               <input
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

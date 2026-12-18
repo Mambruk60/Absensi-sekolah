@@ -16,20 +16,27 @@ interface AuthState {
   session: Session | null;
   profile: Profile | null;
   loading: boolean;
-  signOut: () => Promise<void>;
+  profileLoading: boolean;
+  profileError: string | null;
+  /** Mengembalikan pesan error bila gagal, null bila berhasil keluar. */
+  signOut: () => Promise<string | null>;
 }
 
 const AuthContext = createContext<AuthState>({
   session: null,
   profile: null,
   loading: true,
-  signOut: async () => {},
+  profileLoading: true,
+  profileError: null,
+  signOut: async () => null,
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [loading, setLoading] = useState(isSupabaseConfigured);
+  const [profileLoading, setProfileLoading] = useState(isSupabaseConfigured);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -54,16 +61,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) {
       setProfile(null);
+      setProfileError(null);
+      setProfileLoading(false);
       return;
     }
+    // Bersihkan profil user sebelumnya agar tidak bocor ke akun berikutnya.
+    setProfile(null);
+    setProfileError(null);
+    setProfileLoading(true);
     let active = true;
     supabase
       .from("profiles")
       .select("*")
       .eq("id", userId)
       .single()
-      .then(({ data }) => {
-        if (active) setProfile((data as Profile) ?? null);
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setProfile(null);
+          setProfileError(error.message);
+        } else {
+          setProfile((data as Profile) ?? null);
+        }
+        setProfileLoading(false);
       });
     return () => {
       active = false;
@@ -75,11 +95,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       session,
       profile,
       loading,
+      profileLoading,
+      profileError,
       signOut: async () => {
-        await supabase.auth.signOut();
+        const { error } = await supabase.auth.signOut();
+        if (!error) return null;
+        const { error: localError } = await supabase.auth.signOut({
+          scope: "local",
+        });
+        return localError?.message ?? error.message;
       },
     }),
-    [session, profile, loading]
+    [session, profile, loading, profileLoading, profileError]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -73,7 +73,11 @@ export function Sidebar({ children }: { children: React.ReactNode }) {
     href === "/" ? pathname === "/" : pathname.startsWith(href);
 
   async function handleSignOut() {
-    await signOut();
+    const error = await signOut();
+    if (error) {
+      window.alert(`Gagal keluar: ${error}. Coba lagi.`);
+      return;
+    }
     router.replace("/login");
   }
 
