@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+coverage
+.vercel
+.git
+.env
+.env.*
+!.env.local.example
+*.log
+README.md
+AGENTS.md
+scripts

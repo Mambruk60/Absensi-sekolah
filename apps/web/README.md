@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Webapp Manajemen — Absensi Sekolah
 
-## Getting Started
+Panel admin & guru berbasis **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS 4**, dan **Supabase**.
+Dokumentasi lengkap proyek ada di [README utama](../../README.md).
 
-First, run the development server:
+## Menjalankan lokal
 
 ```bash
+npm install
+cp .env.local.example .env.local   # isi NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Skrip
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Perintah | Keterangan |
+| --- | --- |
+| `npm run dev` | Jalankan server pengembangan |
+| `npm run build` | Build produksi (output standalone) |
+| `npm run start` | Jalankan hasil build produksi |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Pemeriksaan tipe TypeScript (`tsc --noEmit`) |
 
-## Learn More
+## Seed data demo
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+node scripts/seed-users.mjs                      # akun admin, guru, siswa
+ALLOW_DEMO_SEED=1 node scripts/seed-demo.mjs     # data sekolah lengkap
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Lihat [README utama](../../README.md#data-demo-lengkap-siap-interview) untuk daftar akun dan peringatan seed.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Container (GHCR)
 
-## Deploy on Vercel
+Image dipublikasikan otomatis oleh workflow `Publish Webapp Package` ke:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+docker pull ghcr.io/mambruk60/absensi-sekolah-web:latest
+docker run --rm -p 3000:3000 ghcr.io/mambruk60/absensi-sekolah-web:latest
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Nilai `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` di-inline saat build.
+Build manual dengan konfigurasi sendiri:
+
+```bash
+docker build -t absensi-web \
+  --build-arg NEXT_PUBLIC_SUPABASE_URL=https://<project>.supabase.co \
+  --build-arg NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-key> .
+```

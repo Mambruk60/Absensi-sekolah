@@ -59,32 +59,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const userId = session?.user?.id;
 
   useEffect(() => {
-    if (!userId) {
+    let active = true;
+    const run = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      if (!userId) {
+        setProfile(null);
+        setProfileError(null);
+        setProfileLoading(false);
+        return;
+      }
+      // Bersihkan profil user sebelumnya agar tidak bocor ke akun berikutnya.
       setProfile(null);
       setProfileError(null);
+      setProfileLoading(true);
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("*")
+        .eq("id", userId)
+        .single();
+      if (!active) return;
+      if (error) {
+        setProfile(null);
+        setProfileError(error.message);
+      } else {
+        setProfile((data as Profile) ?? null);
+      }
       setProfileLoading(false);
-      return;
-    }
-    // Bersihkan profil user sebelumnya agar tidak bocor ke akun berikutnya.
-    setProfile(null);
-    setProfileError(null);
-    setProfileLoading(true);
-    let active = true;
-    supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single()
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) {
-          setProfile(null);
-          setProfileError(error.message);
-        } else {
-          setProfile((data as Profile) ?? null);
-        }
-        setProfileLoading(false);
-      });
+    };
+    void run();
     return () => {
       active = false;
     };

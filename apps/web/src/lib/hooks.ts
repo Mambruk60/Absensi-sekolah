@@ -23,12 +23,14 @@ export function useAsync<T>(
 
   useEffect(() => {
     let active = true;
-    setState((s) => ({ ...s, loading: true, error: null }));
-    fn()
-      .then((data) => {
+    const run = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setState((s) => ({ ...s, loading: true, error: null }));
+      try {
+        const data = await fn();
         if (active) setState({ data, error: null, loading: false });
-      })
-      .catch((e: unknown) => {
+      } catch (e: unknown) {
         if (active) {
           setState({
             data: null,
@@ -36,7 +38,9 @@ export function useAsync<T>(
             loading: false,
           });
         }
-      });
+      }
+    };
+    void run();
     return () => {
       active = false;
     };

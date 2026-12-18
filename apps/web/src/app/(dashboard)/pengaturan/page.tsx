@@ -79,8 +79,15 @@ export default function SettingsPage() {
       checkout_start: (s.checkout_start ?? "13:00").slice(0, 5),
       checkout_end: (s.checkout_end ?? "17:00").slice(0, 5),
     };
-    setForm(next);
-    setInitialForm(next);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      setForm(next);
+      setInitialForm(next);
+    });
+    return () => {
+      active = false;
+    };
   }, [school.data]);
 
   function validateCoordPair() {

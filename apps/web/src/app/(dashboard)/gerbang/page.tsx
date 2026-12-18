@@ -36,8 +36,11 @@ export default function GateKioskPage() {
   const [now, setNow] = useState(() => new Date());
   const [sessions, setSessions] = useState<GateSession[]>([]);
   const [holiday, setHoliday] = useState<string | null>(null);
-  const [token, setToken] = useState("");
-  const [shortCode, setShortCode] = useState("");
+  const [tokenState, setTokenState] = useState({
+    sessionId: "",
+    token: "",
+    shortCode: "",
+  });
   const [countdown, setCountdown] = useState(ROTATE_MS / 1000);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,13 +104,17 @@ export default function GateKioskPage() {
   }, [isStaff]);
 
   useEffect(() => {
-    loadSessions();
-    const interval = setInterval(loadSessions, 30_000);
+    const refresh = () => {
+      void loadSessions();
+    };
+    const initial = window.setTimeout(refresh, 0);
+    const interval = setInterval(refresh, 30_000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") loadSessions();
+      if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      clearTimeout(initial);
       clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisible);
     };
@@ -146,10 +153,8 @@ export default function GateKioskPage() {
 
   // Token milik sesi sebelumnya tidak boleh tampil sesaat di sesi baru.
   const chosenId = chosen?.id;
-  useEffect(() => {
-    setToken("");
-    setShortCode("");
-  }, [chosenId]);
+  const token = tokenState.sessionId === chosenId ? tokenState.token : "";
+  const shortCode = tokenState.sessionId === chosenId ? tokenState.shortCode : "";
 
   const windowState = useMemo(() => {
     if (!chosen) return "closed" as const;
@@ -170,17 +175,27 @@ export default function GateKioskPage() {
       }
     );
     if (!rotateError) {
-      setToken(next);
-      setShortCode(typeof code === "string" ? code : "");
+      setTokenState({
+        sessionId: chosen.id,
+        token: next,
+        shortCode: typeof code === "string" ? code : "",
+      });
       setCountdown(ROTATE_MS / 1000);
     }
   }, [chosen, windowState]);
 
   useEffect(() => {
     if (!chosen || windowState !== "open") return;
-    rotate();
-    const interval = setInterval(rotate, ROTATE_MS);
-    return () => clearInterval(interval);
+    const initial = window.setTimeout(() => {
+      void rotate();
+    }, 0);
+    const interval = setInterval(() => {
+      void rotate();
+    }, ROTATE_MS);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [rotate, chosen, windowState]);
 
   const clock = jakartaClockHms(now);

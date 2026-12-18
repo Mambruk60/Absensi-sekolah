@@ -237,7 +237,7 @@ export default function SessionsPage() {
             </thead>
             <tbody>
               {(sessions.data ?? []).map((row) => {
-                const nowMs = Date.now();
+                const nowMs = now.getTime();
                 const startsMs = Date.parse(row.starts_at);
                 const endsMs = Date.parse(row.ends_at);
                 const statusLabel = !row.is_active

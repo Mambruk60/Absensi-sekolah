@@ -1,6 +1,5 @@
 "use client";
 
-import { format } from "date-fns";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -86,6 +85,7 @@ export default function SessionDetailPage() {
   const [token, setToken] = useState<string>("");
   const [shortCode, setShortCode] = useState<string>("");
   const [countdown, setCountdown] = useState(TOKEN_ROTATE_MS / 1000);
+  const [clockMs, setClockMs] = useState(0);
   const [projector, setProjector] = useState(false);
   const [tick, setTick] = useState(0);
   const [manualStudent, setManualStudent] = useState("");
@@ -228,17 +228,29 @@ export default function SessionDetailPage() {
   }, [sessionId, session.data]);
 
   useEffect(() => {
-    rotateToken();
-    const interval = setInterval(rotateToken, TOKEN_ROTATE_MS);
-    return () => clearInterval(interval);
+    const initial = window.setTimeout(() => {
+      void rotateToken();
+    }, 0);
+    const interval = setInterval(() => {
+      void rotateToken();
+    }, TOKEN_ROTATE_MS);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, [rotateToken]);
 
   useEffect(() => {
-    const interval = setInterval(
-      () => setCountdown((c) => Math.max(c - 1, 0)),
-      1000
-    );
-    return () => clearInterval(interval);
+    const tickClock = () => {
+      setClockMs(Date.now());
+      setCountdown((c) => Math.max(c - 1, 0));
+    };
+    const initial = window.setTimeout(tickClock, 0);
+    const interval = setInterval(tickClock, 1000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(interval);
+    };
   }, []);
 
   // Refresh monitoring tiap 15 detik (fallback bila realtime mati).
@@ -724,9 +736,8 @@ export default function SessionDetailPage() {
     row.type === "mapel" &&
     !!row.schedule_id &&
     !sessionStarted;
-  const nowMs = Date.now();
-  const canStart = nowMs >= scheduledStartMs - 15 * 60_000;
-  const windowEnded = nowMs > Date.parse(row.ends_at);
+  const canStart = clockMs > 0 && clockMs >= scheduledStartMs - 15 * 60_000;
+  const windowEnded = clockMs > 0 && clockMs > Date.parse(row.ends_at);
 
   return (
     <div className="space-y-5">
