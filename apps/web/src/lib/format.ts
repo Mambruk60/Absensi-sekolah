@@ -34,14 +34,88 @@ function toDate(value: string): Date {
   return new Date(value.length === 10 ? `${value}T00:00:00+07:00` : value);
 }
 
-export const fmtDate = (value?: string | null) =>
-  value ? dateFmt.format(toDate(value)) : "-";
+function safeFormat(
+  formatter: Intl.DateTimeFormat,
+  value?: string | null
+): string {
+  if (!value) return "-";
+  try {
+    const date = toDate(value);
+    return Number.isNaN(date.getTime()) ? "-" : formatter.format(date);
+  } catch {
+    return "-";
+  }
+}
+
+/** Kunci tanggal (yyyy-MM-dd) dari sebuah instan dalam zona waktu sekolah. */
+const ymdFmt = new Intl.DateTimeFormat("en-CA", {
+  timeZone: SCHOOL_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const dayMonthFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  day: "numeric",
+  month: "short",
+});
+
+const fullDayFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+const clockHmsFmt = new Intl.DateTimeFormat("id-ID", {
+  timeZone: SCHOOL_TZ,
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: false,
+});
+
+/** Tanggal hari ini dalam zona waktu sekolah, format yyyy-MM-dd. */
+export function jakartaDateKey(input: Date | string = new Date()): string {
+  return ymdFmt.format(input instanceof Date ? input : toDate(input));
+}
+
+/** Tambah hari pada kunci yyyy-MM-dd (aritmetika UTC, aman dari DST/lokal). */
+export function jakartaAddDaysKey(key: string, days: number): string {
+  const [y, m, d] = key.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+/** Label ringkas "18 Des" untuk kunci yyyy-MM-dd. */
+export function jakartaMonthDayLabel(key: string): string {
+  return safeFormat(dayMonthFmt, key);
+}
+
+/** Label lengkap "Jumat, 18 Desember 2026" dari instan/kunci tanggal. */
+export function jakartaFullDayLabel(input: Date | string = new Date()): string {
+  const value = input instanceof Date ? input.toISOString() : input;
+  return safeFormat(fullDayFmt, value);
+}
+
+/** Jam berjalan HH:mm:ss dalam zona waktu sekolah. */
+export function jakartaClockHms(input: Date = new Date()): string {
+  return clockHmsFmt.format(input);
+}
+
+export const fmtDate = (value?: string | null) => safeFormat(dateFmt, value);
 
 export const fmtDateTime = (value?: string | null) =>
-  value ? dateTimeFmt.format(toDate(value)) : "-";
+  safeFormat(dateTimeFmt, value);
 
-export const fmtTime = (value?: string | null) =>
-  value ? timeFmt.format(toDate(value)) : "-";
+export const fmtTime = (value?: string | null) => {
+  if (!value) return "-";
+  // Waktu murni dari kolom `time` (mis. "07:00:00") tampil apa adanya.
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(value)) return value.slice(0, 5);
+  return safeFormat(timeFmt, value);
+};
 
 export const statusLabel: Record<string, string> = {
   hadir: "Hadir",

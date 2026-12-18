@@ -1,7 +1,5 @@
 "use client";
 
-import { format, subDays } from "date-fns";
-import { id as idLocale } from "date-fns/locale";
 import {
   CalendarCheck2,
   Clock4,
@@ -16,6 +14,12 @@ import { useMemo } from "react";
 
 import { AttendanceDonut, ClassBars, TrendArea } from "@/components/charts";
 import { Card, PageHeader, Spinner, StatCard } from "@/components/ui";
+import {
+  jakartaAddDaysKey,
+  jakartaDateKey,
+  jakartaFullDayLabel,
+  jakartaMonthDayLabel,
+} from "@/lib/format";
 import { useAsync } from "@/lib/hooks";
 import { supabase } from "@/lib/supabase";
 
@@ -38,61 +42,87 @@ function finalStatus(statuses: Set<string>): Status {
 }
 
 async function loadDashboard(): Promise<DashData> {
-  const today = new Date().toISOString().slice(0, 10);
-  const start = subDays(new Date(), 13).toISOString().slice(0, 10);
+  // Semua tanggal memakai kalender Asia/Jakarta, bukan UTC/lokal browser.
+  const today = jakartaDateKey();
+  const start = jakartaAddDaysKey(today, -13);
+  const PAGE = 1000;
 
-  const [{ count: totalStudents }, { data: sessions }, { data: classes }, { data: members }] =
-    await Promise.all([
-      supabase
-        .from("profiles")
-        .select("id", { count: "exact", head: true })
-        .eq("role", "siswa")
-        .eq("is_active", true),
-      supabase
-        .from("attendance_sessions")
-        .select("id, session_date")
-        .gte("session_date", start),
-      supabase.from("classes").select("id, name"),
-      supabase.from("class_members").select("class_id, student_id"),
-    ]);
+  const { count: totalStudents, error: countError } = await supabase
+    .from("profiles")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "siswa")
+    .eq("is_active", true);
+  if (countError) throw new Error(countError.message);
 
-  const sessionIds = (sessions ?? []).map((s) => s.id as string);
-  const dateBySession = new Map<string, string>(
-    (sessions ?? []).map((s) => [s.id as string, s.session_date as string])
-  );
+  type SessionRow = { id: string; session_date: string };
+  type ClassRowT = { id: string; name: string };
+  type MemberRow = { class_id: string; student_id: string };
 
-  let records: { session_id: string; student_id: string; status: string }[] = [];
-  if (sessionIds.length > 0) {
-    const { data } = await supabase
-      .from("attendance_records")
-      .select("session_id, student_id, status")
-      .in("session_id", sessionIds);
-    records = (data ?? []) as typeof records;
+  const sessions: SessionRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("attendance_sessions")
+      .select("id, session_date")
+      .gte("session_date", start)
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    sessions.push(...((data ?? []) as SessionRow[]));
+    if (!data || data.length < PAGE) break;
   }
 
-  // Komposisi hari ini per siswa (prioritas status dijelaskan di finalStatus).
-  const todayByStudent = new Map<string, Set<string>>();
-  // Tren 14 hari: tanggal -> status -> jumlah record.
-  const trendMap = new Map<string, Map<string, number>>();
-  const todayHadirStudents = new Set<string>();
+  const classes: ClassRowT[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("classes")
+      .select("id, name")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    classes.push(...((data ?? []) as ClassRowT[]));
+    if (!data || data.length < PAGE) break;
+  }
 
+  const members: MemberRow[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("class_members")
+      .select("class_id, student_id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(error.message);
+    members.push(...((data ?? []) as MemberRow[]));
+    if (!data || data.length < PAGE) break;
+  }
+
+  const sessionIds = sessions.map((s) => s.id);
+  const dateBySession = new Map<string, string>(
+    sessions.map((s) => [s.id, s.session_date])
+  );
+
+  type RecordRow = { session_id: string; student_id: string; status: string };
+  const records: RecordRow[] = [];
+  for (let i = 0; i < sessionIds.length; i += 200) {
+    const chunk = sessionIds.slice(i, i + 200);
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await supabase
+        .from("attendance_records")
+        .select("session_id, student_id, status")
+        .in("session_id", chunk)
+        .range(from, from + PAGE - 1);
+      if (error) throw new Error(error.message);
+      records.push(...((data ?? []) as RecordRow[]));
+      if (!data || data.length < PAGE) break;
+    }
+  }
+
+  // Per tanggal -> per siswa -> himpunan status, sama untuk hari ini dan tren
+  // agar metrik konsisten (menghitung siswa, bukan record).
+  const byDateStudent = new Map<string, Map<string, Set<string>>>();
   for (const r of records) {
     const date = dateBySession.get(r.session_id);
     if (!date) continue;
-
-    if (!trendMap.has(date)) trendMap.set(date, new Map());
-    const bucket = trendMap.get(date)!;
-    bucket.set(r.status, (bucket.get(r.status) ?? 0) + 1);
-
-    if (date === today) {
-      if (!todayByStudent.has(r.student_id)) {
-        todayByStudent.set(r.student_id, new Set());
-      }
-      todayByStudent.get(r.student_id)!.add(r.status);
-      if (r.status === "hadir" || r.status === "terlambat") {
-        todayHadirStudents.add(r.student_id);
-      }
-    }
+    if (!byDateStudent.has(date)) byDateStudent.set(date, new Map());
+    const perStudent = byDateStudent.get(date)!;
+    if (!perStudent.has(r.student_id)) perStudent.set(r.student_id, new Set());
+    perStudent.get(r.student_id)!.add(r.status);
   }
 
   const todayCounts: Record<Status, number> = {
@@ -102,33 +132,47 @@ async function loadDashboard(): Promise<DashData> {
     sakit: 0,
     alfa: 0,
   };
-  for (const statuses of todayByStudent.values()) {
-    todayCounts[finalStatus(statuses)] += 1;
+  const todayHadirStudents = new Set<string>();
+  for (const [studentId, statuses] of byDateStudent.get(today) ?? []) {
+    const final = finalStatus(statuses);
+    todayCounts[final] += 1;
+    if (final === "hadir" || final === "terlambat") {
+      todayHadirStudents.add(studentId);
+    }
   }
 
   const trend = Array.from({ length: 14 }, (_, i) => {
-    const date = format(subDays(new Date(), 13 - i), "yyyy-MM-dd");
-    const bucket = trendMap.get(date);
+    const key = jakartaAddDaysKey(today, i - 13);
+    const counts: Record<Status, number> = {
+      hadir: 0,
+      terlambat: 0,
+      izin: 0,
+      sakit: 0,
+      alfa: 0,
+    };
+    for (const statuses of byDateStudent.get(key)?.values() ?? []) {
+      counts[finalStatus(statuses)] += 1;
+    }
     return {
-      date: format(subDays(new Date(), 13 - i), "d MMM", { locale: idLocale }),
-      hadir: bucket?.get("hadir") ?? 0,
-      terlambat: bucket?.get("terlambat") ?? 0,
-      alfa: bucket?.get("alfa") ?? 0,
+      date: jakartaMonthDayLabel(key),
+      hadir: counts.hadir,
+      terlambat: counts.terlambat,
+      alfa: counts.alfa,
     };
   });
 
   const classStudents = new Map<string, string[]>();
-  for (const m of members ?? []) {
-    const list = classStudents.get(m.class_id as string) ?? [];
-    list.push(m.student_id as string);
-    classStudents.set(m.class_id as string, list);
+  for (const m of members) {
+    const list = classStudents.get(m.class_id) ?? [];
+    list.push(m.student_id);
+    classStudents.set(m.class_id, list);
   }
 
-  const perClass = (classes ?? []).map((c) => {
-    const students = classStudents.get(c.id as string) ?? [];
+  const perClass = classes.map((c) => {
+    const students = classStudents.get(c.id) ?? [];
     const hadir = students.filter((s) => todayHadirStudents.has(s)).length;
     return {
-      name: c.name as string,
+      name: c.name,
       hadir,
       alfa: Math.max(students.length - hadir, 0),
     };
@@ -151,9 +195,7 @@ export default function DashboardPage() {
     ];
   }, [data]);
 
-  const todayLabel = format(new Date(), "EEEE, d MMMM yyyy", {
-    locale: idLocale,
-  });
+  const todayLabel = jakartaFullDayLabel();
 
   return (
     <div>

@@ -78,6 +78,14 @@ export function TrendArea({
 }: {
   data: { date: string; hadir: number; terlambat: number; alfa: number }[];
 }) {
+  const total = data.reduce((acc, d) => acc + d.hadir + d.terlambat + d.alfa, 0);
+  if (total === 0) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-muted">
+        Belum ada data tren
+      </div>
+    );
+  }
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data} margin={{ left: -18, right: 8, top: 8 }}>
@@ -115,6 +123,14 @@ export function ClassBars({
 }: {
   data: { name: string; hadir: number; alfa: number }[];
 }) {
+  const total = data.reduce((acc, d) => acc + d.hadir + d.alfa, 0);
+  if (data.length === 0 || total === 0) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-muted">
+        Belum ada data kelas
+      </div>
+    );
+  }
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ left: -18, right: 8, top: 8 }}>
