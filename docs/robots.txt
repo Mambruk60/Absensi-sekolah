@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://mambruk60.github.io/Absensi-sekolah/sitemap.xml
