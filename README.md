@@ -19,10 +19,10 @@ WhatsApp: **0853-9563-2567**
 
 Absensi Sekolah membantu sekolah mencatat kehadiran siswa secara otomatis, rapi, dan aman — dari gerbang sekolah sampai ruang kelas.
 
-- **APK Android role-aware** untuk siswa, guru, dan admin
+- **Satu APK Android role-aware** untuk siswa, guru, dan admin — menu menyesuaikan akun yang login
 - **Absensi QR + selfie + GPS geofence** yang diverifikasi di server
 - **Sesi gerbang dan sesi per mata pelajaran** otomatis dari jadwal semester
-- **Admin APK** untuk memantau kehadiran, menutup sesi, mengoreksi status siswa, reset perangkat, dan mengekspor laporan CSV/PDF
+- **Fitur admin di APK yang sama** untuk memantau kehadiran, menutup sesi, mengoreksi status siswa, reset perangkat, dan mengekspor laporan CSV/PDF
 - **Webapp manajemen** untuk data siswa, guru, kelas, mapel, jadwal, semester, kios gerbang, izin, laporan, dan pengaturan sekolah
 - **Anti titip absen** dengan satu akun satu perangkat, token QR berputar, dan audit log
 
