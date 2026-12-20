@@ -519,6 +519,72 @@
     .buy-action { width: 100%; }
   }
 
+  /* ---------- Harga, cara beli, FAQ ---------- */
+  .pricing-section { padding: 72px 0; background: #fff; border-top: 1px solid var(--line); }
+  .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 34px; align-items: stretch; }
+  .price-card {
+    position: relative; display: flex; flex-direction: column; padding: 24px;
+    border: 1px solid var(--line); border-radius: 18px; background: #fff;
+    box-shadow: 0 14px 32px -28px rgba(15, 23, 42, .35);
+  }
+  .price-card.featured { border-color: var(--primary); box-shadow: 0 22px 44px -26px rgba(37, 99, 235, .45); }
+  .price-badge {
+    position: absolute; top: -11px; left: 22px; padding: 4px 10px; border-radius: 999px;
+    background: var(--primary); color: #fff; font-size: 10.5px; font-weight: 800;
+    letter-spacing: .04em; text-transform: uppercase;
+  }
+  .price-card h3 { font-size: 17px; font-weight: 800; letter-spacing: -.01em; }
+  .price-desc { margin-top: 4px; color: var(--muted); font-size: 12.5px; min-height: 36px; }
+  .price { margin-top: 16px; font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+  .price small { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: 0; }
+  .price-list { display: grid; gap: 8px; margin: 18px 0 22px; padding: 0; list-style: none; font-size: 13px; color: #334155; }
+  .price-list li { display: flex; align-items: flex-start; gap: 8px; }
+  .price-list li::before { content: "✓"; color: var(--green-dark); font-weight: 800; }
+  .price-card .btn { width: 100%; justify-content: center; margin-top: auto; }
+  .pricing-note { margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .pricing-note a, .faq-item a { color: var(--primary); font-weight: 700; }
+
+  .steps-section { padding: 72px 0; }
+  .steps-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+  .step-card { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+  .step-num {
+    width: 30px; height: 30px; border-radius: 10px; display: inline-flex; align-items: center;
+    justify-content: center; background: var(--primary-soft); color: var(--primary);
+    font-weight: 800; font-size: 13px;
+  }
+  .step-card h3 { margin-top: 12px; font-size: 14px; font-weight: 800; line-height: 1.35; }
+  .step-card p { margin-top: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+
+  .trust-band { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 22px; }
+  .trust-item {
+    display: flex; align-items: flex-start; gap: 8px; padding: 14px 16px;
+    border: 1px solid var(--line); border-radius: 14px; background: #fff;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .trust-item::before { content: "✓"; color: var(--green-dark); font-weight: 800; }
+
+  .faq-section { padding: 72px 0; background: #fff; border-top: 1px solid var(--line); }
+  .faq-list { max-width: 780px; margin: 28px auto 0; display: grid; gap: 10px; }
+  .faq-item { border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 0 16px; }
+  .faq-item summary {
+    list-style: none; display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; padding: 15px 0; cursor: pointer; font-size: 14px; font-weight: 700;
+  }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::after { content: "+"; color: var(--primary); font-size: 20px; font-weight: 500; line-height: 1; flex-shrink: 0; }
+  .faq-item[open] summary::after { content: "−"; }
+  .faq-item p { padding: 0 0 15px; margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+
+  @media (max-width: 980px) {
+    .pricing-grid { grid-template-columns: 1fr; max-width: 560px; margin-left: auto; margin-right: auto; }
+    .steps-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .trust-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 580px) {
+    .pricing-section, .steps-section, .faq-section { padding: 56px 0; }
+    .steps-grid, .trust-band { grid-template-columns: 1fr; }
+  }
+
   /* ---------- Responsive ---------- */
   @media (min-width: 981px) {
     .flow-arrow {
@@ -802,6 +868,8 @@
     <div class="nav-links">
       <a href="#fitur">Fitur</a>
       <a href="#alur">Alur Absensi</a>
+      <a href="#harga">Harga</a>
+      <a href="#faq">FAQ</a>
       <a href="#beli">Beli</a>
     </div>
   </div>
@@ -1050,6 +1118,142 @@
     </div>
   </div>
 </section>
+<section id="harga" class="pricing-section">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="kicker">Harga</p>
+      <h2>Harga sekali bayar, jelas sejak awal.</h2>
+      <p>Pilih paket sesuai jumlah siswa. Semua paket mencakup APK Absensi Sekolah untuk siswa, guru, dan admin serta webapp manajemen.</p>
+    </div>
+    <div class="pricing-grid">
+      <article class="price-card" data-reveal style="--d:0s">
+        <h3>Paket Dasar</h3>
+        <p class="price-desc">Untuk sekolah kecil atau tahap awal digitalisasi.</p>
+        <div class="price">Rp 1.500.000<small>Sekali bayar · hingga 300 siswa</small></div>
+        <ul class="price-list">
+          <li>1 sekolah, maksimal 300 siswa</li>
+          <li>Satu APK untuk siswa, guru, dan admin</li>
+          <li>Webapp manajemen &amp; laporan CSV/PDF</li>
+          <li>Panduan penggunaan &amp; dukungan 30 hari</li>
+        </ul>
+        <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Dasar%20Absensi%20Sekolah." target="_blank" rel="noopener">Pilih Paket Dasar</a>
+      </article>
+      <article class="price-card featured" data-reveal style="--d:.08s">
+        <span class="price-badge">Paling dipilih</span>
+        <h3>Paket Sekolah</h3>
+        <p class="price-desc">Untuk sekolah menengah dengan kebutuhan harian lengkap.</p>
+        <div class="price">Rp 2.500.000<small>Sekali bayar · hingga 1.000 siswa</small></div>
+        <ul class="price-list">
+          <li>Semua fitur Paket Dasar</li>
+          <li>Kios gerbang, jadwal semester, izin &amp; kalender</li>
+          <li>Fitur admin di APK: tutup sesi &amp; koreksi status</li>
+          <li>Setup awal dibantu &amp; impor data siswa awal</li>
+          <li>Pelatihan online 1 sesi + dukungan 60 hari</li>
+        </ul>
+        <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Sekolah%20Absensi%20Sekolah." target="_blank" rel="noopener">Pilih Paket Sekolah</a>
+      </article>
+      <article class="price-card" data-reveal style="--d:.16s">
+        <h3>Paket Enterprise</h3>
+        <p class="price-desc">Untuk sekolah besar atau kebutuhan khusus.</p>
+        <div class="price">Rp 4.500.000<small>Sekali bayar · siswa tidak dibatasi</small></div>
+        <ul class="price-list">
+          <li>Semua fitur Paket Sekolah</li>
+          <li>Kustomisasi branding &amp; domain sekolah</li>
+          <li>Migrasi data awal &amp; pelatihan online 2 sesi</li>
+          <li>Pendampingan implementasi 90 hari</li>
+        </ul>
+        <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Enterprise%20Absensi%20Sekolah." target="_blank" rel="noopener">Konsultasi Enterprise</a>
+      </article>
+    </div>
+    <p class="pricing-note" data-reveal>Harga di atas adalah biaya lisensi dan implementasi sekali beli untuk 1 sekolah, belum termasuk biaya layanan server/hosting serta domain. Kebutuhan hosting dan domain dikonfirmasi sebelum pembayaran agar tidak ada biaya tersembunyi. <a href="panduan.html">Baca panduan pembelian &amp; penggunaan</a>.</p>
+  </div>
+</section>
+
+<section id="cara-beli" class="steps-section">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="kicker">Cara Membeli</p>
+      <h2>Lima langkah dari konsultasi sampai aplikasi dipakai.</h2>
+      <p>Alur pembelian dibuat jelas agar sekolah tahu apa yang dikerjakan, kapan, dan berapa biayanya.</p>
+    </div>
+    <div class="steps-grid">
+      <article class="step-card" data-reveal style="--d:0s">
+        <span class="step-num">1</span>
+        <h3>Konsultasi via WhatsApp</h3>
+        <p>Ceritakan jumlah siswa, kelas, dan kebutuhan sekolah. Kami sarankan paket yang paling sesuai.</p>
+      </article>
+      <article class="step-card" data-reveal style="--d:.06s">
+        <span class="step-num">2</span>
+        <h3>Demo &amp; penawaran</h3>
+        <p>Lihat demo alur siswa, guru, dan admin. Anda menerima rincian paket, kebutuhan hosting/domain, dan invoice.</p>
+      </article>
+      <article class="step-card" data-reveal style="--d:.12s">
+        <span class="step-num">3</span>
+        <h3>Pembayaran DP 50%</h3>
+        <p>Lakukan transfer uang muka 50% sesuai invoice. Jadwal implementasi mulai dikunci.</p>
+      </article>
+      <article class="step-card" data-reveal style="--d:.18s">
+        <span class="step-num">4</span>
+        <h3>Implementasi &amp; pelatihan</h3>
+        <p>Setup awal, impor data siswa, dan pelatihan online admin &amp; guru. Estimasi 3–7 hari kerja setelah data lengkap.</p>
+      </article>
+      <article class="step-card" data-reveal style="--d:.24s">
+        <span class="step-num">5</span>
+        <h3>Serah terima &amp; pelunasan</h3>
+        <p>APK siap dipakai, akses webapp dan panduan diserahkan. Pelunasan 50% saat serah terima, lalu pendampingan berjalan.</p>
+      </article>
+    </div>
+    <div class="trust-band" data-reveal>
+      <div class="trust-item">Konsultasi &amp; demo sebelum membeli</div>
+      <div class="trust-item">Harga paket jelas, tanpa biaya tersembunyi</div>
+      <div class="trust-item">Panduan &amp; pelatihan penggunaan</div>
+      <div class="trust-item">Akses data terpisah per sekolah + audit log</div>
+    </div>
+  </div>
+</section>
+
+<section id="faq" class="faq-section">
+  <div class="wrap">
+    <div class="section-head" data-reveal>
+      <p class="kicker">Pertanyaan Umum</p>
+      <h2>Hal yang biasanya ditanyakan sekolah.</h2>
+    </div>
+    <div class="faq-list">
+      <details class="faq-item" data-reveal>
+        <summary>Apakah aplikasi untuk siswa, guru, dan admin berbeda?</summary>
+        <p>Semua memakai satu APK Absensi Sekolah. Setelah login, menu menyesuaikan akun: siswa untuk absen dan izin, guru untuk menandai kehadiran kelas, dan admin untuk memantau sesi, koreksi status, reset perangkat, serta laporan.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apakah ada biaya bulanan?</summary>
+        <p>Tidak ada biaya langganan aplikasi. Lisensi dibeli sekali bayar. Biaya yang bisa berjalan hanya layanan server/hosting (mis. Supabase atau hosting webapp) serta domain jika sekolah belum memilikinya.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apakah harga paket sudah termasuk hosting dan domain?</summary>
+        <p>Belum. Harga paket adalah biaya lisensi dan implementasi. Kebutuhan hosting dan domain dijelaskan sebelum pembayaran, dan sekolah bisa memakai layanan sendiri atau dibantu menyiapkannya dengan biaya terpisah.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Bisakah minta demo dulu sebelum membeli?</summary>
+        <p>Bisa. Hubungi <a href="https://wa.me/6285395632567?text=Halo%2C%20saya%20ingin%20minta%20demo%20Absensi%20Sekolah." target="_blank" rel="noopener">WhatsApp</a> atau <a href="mailto:honaimambruk@gmail.com?subject=Permintaan%20Demo%20Absensi%20Sekolah">email</a> untuk mengatur demo alur siswa, guru, admin, dan laporan.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Berapa lama proses implementasi?</summary>
+        <p>Estimasi 3–7 hari kerja setelah data siswa, guru, jadwal, dan akses hosting lengkap. Paket Enterprise bisa disesuaikan bila ada migrasi data atau kebutuhan branding khusus.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apakah data siswa aman?</summary>
+        <p>Aplikasi memakai akses berbasis peran (Row Level Security), token QR yang berputar, verifikasi GPS dan selfie di server, pengikatan perangkat, serta audit log untuk koreksi kehadiran. Data setiap sekolah dipisahkan sesuai sekolahnya.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Bisakah data siswa diimpor dari Excel?</summary>
+        <p>Bisa. Paket Sekolah dan Enterprise mencakup bantuan impor data awal. Paket Dasar disertai panduan format data agar operator sekolah bisa menyiapkannya mandiri.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Bagaimana metode pembayaran dan pembatalan?</summary>
+        <p>Pembayaran melalui transfer bank sesuai invoice: DP 50% untuk memulai implementasi dan pelunasan 50% saat serah terima. Rincian ruang lingkup dan jadwal disepakati sebelum DP dibayarkan.</p>
+      </details>
+    </div>
+  </div>
+</section>
 <section id="beli" class="buy-section">
   <div class="wrap">
     <div class="buy-card" data-reveal>
@@ -1058,9 +1262,9 @@
         <h2>Miliki Absensi Sekolah untuk sekolah Anda.</h2>
         <p>Bayar sekali untuk menggunakan sistem absensi lengkap — APK siswa, guru, admin, dan webapp manajemen sekolah.</p>
         <ul class="buy-points">
-          <li>APK Android untuk siswa, guru, dan admin</li>
-          <li>Webapp manajemen, jadwal, kios gerbang, izin, dan laporan CSV/PDF</li>
-          <li>Panduan implementasi dan pendampingan penggunaan</li>
+          <li>Harga mulai Rp 1.500.000 sekali bayar untuk 1 sekolah</li>
+          <li>Satu APK untuk siswa, guru, dan admin + webapp manajemen</li>
+          <li>Panduan implementasi, pelatihan, dan pendampingan sesuai paket</li>
         </ul>
       </div>
       <div class="buy-action">
@@ -1087,6 +1291,9 @@
       <div class="footer-links">
         <a href="#fitur">Fitur</a>
         <a href="#alur">Alur Absensi</a>
+        <a href="#harga">Harga</a>
+        <a href="panduan.html">Panduan</a>
+        <a href="#faq">FAQ</a>
         <a href="#beli">Beli</a>
         <a href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya." target="_blank" rel="noopener">WhatsApp</a>
         <a href="mailto:honaimambruk@gmail.com?subject=Pertanyaan%20Absensi%20Sekolah">Email</a>
