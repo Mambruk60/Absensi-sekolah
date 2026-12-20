@@ -9,9 +9,9 @@
 [![Landing Page](https://img.shields.io/badge/landing_page-live-2563eb)](https://mambruk60.github.io/Absensi-sekolah/)
 [![Beli via WhatsApp](https://img.shields.io/badge/beli-via_WhatsApp-25D366)](https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya.)
 
-[Landing Page](https://mambruk60.github.io/Absensi-sekolah/) · [Beli via WhatsApp](https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya.) · [Hubungi Kami via WhatsApp](https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya.)
+[Landing Page](https://mambruk60.github.io/Absensi-sekolah/) · [Beli via WhatsApp](https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya.) · [Hubungi Kami via Email](mailto:honaimambruk@gmail.com?subject=Pertanyaan%20Absensi%20Sekolah)
 
-WhatsApp: **0853-9563-2567**
+WhatsApp: **0853-9563-2567** · Email: **honaimambruk@gmail.com**
 
 <img src="docs/screenshots/webapp-dashboard.png" alt="Dashboard webapp manajemen Absensi Sekolah" width="860" />
 
@@ -34,7 +34,7 @@ Sekolah menengah, pesantren, dan institusi pendidikan yang ingin mengganti absen
 
 ## Cara membeli
 
-1. Klik tombol **Beli Sekarang** atau **Hubungi Kami** via WhatsApp di landing page.
+1. Klik tombol **Beli Sekarang** via WhatsApp untuk pembelian, atau **Hubungi Kami via Email** untuk pertanyaan.
 2. Sampaikan nama sekolah dan kebutuhan Anda.
 3. Tim akan membantu proses pembelian, instalasi, dan penggunaan.
 
