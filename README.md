@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/icon.png" alt="Logo Absensi Sekolah" width="96" height="96" />
+
 # Absensi Sekolah
 
 **Sistem absensi siswa sekolah** — APK Android untuk siswa, guru, dan admin, plus webapp manajemen untuk admin &amp; guru.

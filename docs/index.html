@@ -11,6 +11,25 @@
 <meta property="og:description" content="Absensi siswa sekolah: satu APK Android untuk siswa, guru, dan admin dengan QR, GPS geofence &amp; selfie, sesi mapel otomatis, laporan CSV/PDF, dan webapp manajemen." />
 <meta property="og:url" content="https://mambruk60.github.io/Absensi-sekolah/" />
 <meta property="og:image" content="https://mambruk60.github.io/Absensi-sekolah/screenshots/webapp-dashboard.png" />
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png" />
+<link rel="manifest" href="site.webmanifest" />
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Absensi Sekolah",
+  "applicationCategory": "EducationalApplication",
+  "operatingSystem": "Android, Web",
+  "url": "https://mambruk60.github.io/Absensi-sekolah/",
+  "image": "https://mambruk60.github.io/Absensi-sekolah/icon.png",
+  "logo": "https://mambruk60.github.io/Absensi-sekolah/icon.png",
+  "description": "Absensi siswa sekolah: satu APK Android untuk siswa, guru, dan admin dengan QR, GPS geofence dan selfie, sesi mapel otomatis, laporan CSV/PDF, dan webapp manajemen."
+}
+</script>
 <style>
   :root {
     --primary: #2563eb;
@@ -58,28 +77,16 @@
   }
   .nav-inner { display: flex; align-items: center; gap: 24px; height: 64px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; letter-spacing: -.01em; }
-  .brand-mark {
-    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-    background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-    color: #fff; display: flex; align-items: center; justify-content: center;
+  .brand-logo {
+    width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: block;
     box-shadow: 0 6px 14px -6px rgba(37, 99, 235, .55);
   }
-  .brand-mark .icon { width: 18px; height: 18px; stroke-width: 2.4; }
-  .nav-links { display: flex; gap: 2px; margin-left: 8px; }
+  .nav-links { display: flex; gap: 2px; margin-left: auto; }
   .nav-links a {
     font-size: 13.5px; font-weight: 600; color: var(--muted);
     padding: 8px 12px; border-radius: 9px; transition: color .15s, background .15s;
   }
   .nav-links a:hover { color: var(--ink); background: #f1f5f9; }
-  .nav-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .nav-cta {
-    display: inline-flex; align-items: center; gap: 7px;
-    background: var(--ink); color: #fff; height: 36px;
-    font-size: 13px; font-weight: 700; padding: 0 14px; border-radius: 10px;
-    transition: background .15s;
-  }
-  .nav-cta:hover { background: #1e293b; }
-  .nav-cta .icon { width: 15px; height: 15px; }
 
   /* ---------- Hero ---------- */
   .hero {
@@ -460,8 +467,7 @@
   footer { padding: 40px 0 28px; border-top: 1px solid var(--line); background: #fff; }
   .footer-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px 32px; }
   .footer-brand { display: flex; align-items: center; gap: 12px; }
-  .footer-brand .brand-mark { width: 34px; height: 34px; border-radius: 10px; }
-  .footer-brand .brand-mark .icon { width: 17px; height: 17px; }
+  .footer-brand .brand-logo { width: 34px; height: 34px; border-radius: 10px; }
   .footer-brand-text { display: flex; flex-direction: column; line-height: 1.35; }
   .footer-brand-text b { font-size: 13.5px; font-weight: 800; }
   .footer-brand-text span { font-size: 12px; color: var(--muted); }
@@ -790,19 +796,13 @@
 <nav>
   <div class="wrap nav-inner">
     <a class="brand" href="#">
-      <span class="brand-mark"><svg class="icon"><use href="#i-check"/></svg></span>
+      <img class="brand-logo" src="icon.png" alt="" width="34" height="34" />
       Absensi Sekolah
     </a>
     <div class="nav-links">
       <a href="#fitur">Fitur</a>
       <a href="#alur">Alur Absensi</a>
       <a href="#beli">Beli</a>
-    </div>
-    <div class="nav-right">
-      <a class="nav-cta" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20membeli%20Absensi%20Sekolah%20untuk%20sekolah%20saya." target="_blank" rel="noopener">
-        <svg class="icon icon-fill"><use href="#i-arrow"/></svg>
-        Beli via WhatsApp
-      </a>
     </div>
   </div>
 </nav>
@@ -1078,7 +1078,7 @@
   <div class="wrap">
     <div class="footer-top">
       <div class="footer-brand">
-        <span class="brand-mark"><svg class="icon"><use href="#i-check"/></svg></span>
+        <img class="brand-logo" src="icon.png" alt="" width="34" height="34" />
         <div class="footer-brand-text">
           <b>Absensi Sekolah</b>
           <span>Absensi siswa dengan QR, GPS geofence &amp; selfie.</span>
