@@ -27,7 +27,70 @@
   "url": "https://mambruk60.github.io/Absensi-sekolah/",
   "image": "https://mambruk60.github.io/Absensi-sekolah/icon.png",
   "logo": "https://mambruk60.github.io/Absensi-sekolah/icon.png",
-  "description": "Absensi siswa sekolah: satu APK Android untuk siswa, guru, dan admin dengan QR, GPS geofence dan selfie, sesi mapel otomatis, laporan CSV/PDF, dan webapp manajemen."
+  "description": "Absensi siswa sekolah: satu APK Android untuk siswa, guru, dan admin dengan QR, GPS geofence dan selfie, sesi mapel otomatis, laporan CSV/PDF, dan webapp manajemen.",
+  "offers": {
+    "@type": "AggregateOffer",
+    "priceCurrency": "IDR",
+    "lowPrice": "5000000",
+    "highPrice": "18000000",
+    "offerCount": "3"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Apakah aplikasi untuk siswa, guru, dan admin berbeda?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Semua memakai satu APK Absensi Sekolah. Setelah login, menu menyesuaikan akun: siswa untuk absen dan izin, guru untuk menandai kehadiran kelas, dan admin untuk memantau sesi, koreksi status, reset perangkat, serta laporan."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Apakah ada biaya bulanan?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Tidak ada langganan aplikasi; lisensi dibeli sekali bayar. Biaya yang berjalan adalah layanan Supabase, hosting webapp, dan domain, yang ditanggung sekolah dan dibayar operator sekolah langsung ke penyedianya."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Apakah harga paket sudah termasuk hosting dan domain?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Tidak. Harga paket adalah biaya lisensi dan implementasi. Akun Supabase, hosting, dan domain dibuat atas nama sekolah dan dibayar operator sekolah. Setelah serah terima, penjual tidak memegang kewenangan atas layanan tersebut."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Apakah ada biaya maintenance?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Maintenance adalah layanan tahunan opsional di luar harga pembelian dengan tarif hubungi kami karena menyesuaikan jumlah siswa dan kebutuhan. Maintenance tidak termasuk biaya Supabase, hosting, atau domain."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Bisakah upgrade paket setelah membeli?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Bisa, dengan membayar selisih harga paket. Sekolah menerima build edisi baru dan pembaruan konfigurasi database sesuai paket."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Apakah bisa pelatihan on-site di sekolah?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Pelatihan online termasuk sesuai paket. Kunjungan on-site, termasuk ke sekolah di Papua, tersedia sebagai opsi berbayar terpisah untuk transport, akomodasi, dan waktu pendampingan."
+      }
+    }
+  ]
 }
 </script>
 <style>
@@ -1123,18 +1186,19 @@
     <div class="section-head" data-reveal>
       <p class="kicker">Harga</p>
       <h2>Harga sekali bayar, jelas sejak awal.</h2>
-      <p>Pilih paket sesuai jumlah siswa. Semua paket mencakup APK Absensi Sekolah untuk siswa, guru, dan admin serta webapp manajemen.</p>
+      <p>Pilih paket sesuai jumlah siswa. Setiap paket dibangun sebagai edisi terpisah, sehingga sekolah hanya menerima fitur dan kuota sesuai paket yang dibeli.</p>
     </div>
     <div class="pricing-grid">
       <article class="price-card" data-reveal style="--d:0s">
         <h3>Paket Dasar</h3>
         <p class="price-desc">Untuk sekolah kecil atau tahap awal digitalisasi.</p>
-        <div class="price">Rp 1.500.000<small>Sekali bayar · hingga 300 siswa</small></div>
+        <div class="price">Rp 5.000.000<small>Sekali bayar · hingga 300 siswa</small></div>
         <ul class="price-list">
           <li>1 sekolah, maksimal 300 siswa</li>
-          <li>Satu APK untuk siswa, guru, dan admin</li>
-          <li>Webapp manajemen &amp; laporan CSV/PDF</li>
+          <li>Satu APK untuk siswa, guru &amp; admin (admin versi dasar)</li>
+          <li>Webapp inti: data sekolah, sesi, izin, laporan CSV</li>
           <li>Panduan penggunaan &amp; dukungan 30 hari</li>
+          <li>Kios gerbang &amp; jadwal semester tersedia di Paket Sekolah</li>
         </ul>
         <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Dasar%20Absensi%20Sekolah." target="_blank" rel="noopener">Pilih Paket Dasar</a>
       </article>
@@ -1142,12 +1206,12 @@
         <span class="price-badge">Paling dipilih</span>
         <h3>Paket Sekolah</h3>
         <p class="price-desc">Untuk sekolah menengah dengan kebutuhan harian lengkap.</p>
-        <div class="price">Rp 2.500.000<small>Sekali bayar · hingga 1.000 siswa</small></div>
+        <div class="price">Rp 9.000.000<small>Sekali bayar · hingga 1.000 siswa</small></div>
         <ul class="price-list">
           <li>Semua fitur Paket Dasar</li>
-          <li>Kios gerbang, jadwal semester, izin &amp; kalender</li>
-          <li>Fitur admin di APK: tutup sesi &amp; koreksi status</li>
-          <li>Setup awal dibantu &amp; impor data siswa awal</li>
+          <li>Admin APK lengkap: tutup sesi, koreksi status, laporan PDF</li>
+          <li>Kios gerbang, jadwal semester, kalender &amp; hari libur</li>
+          <li>Sesi multi-kelas &amp; impor data siswa awal</li>
           <li>Pelatihan online 1 sesi + dukungan 60 hari</li>
         </ul>
         <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Sekolah%20Absensi%20Sekolah." target="_blank" rel="noopener">Pilih Paket Sekolah</a>
@@ -1155,17 +1219,18 @@
       <article class="price-card" data-reveal style="--d:.16s">
         <h3>Paket Enterprise</h3>
         <p class="price-desc">Untuk sekolah besar atau kebutuhan khusus.</p>
-        <div class="price">Rp 4.500.000<small>Sekali bayar · siswa tidak dibatasi</small></div>
+        <div class="price">Rp 18.000.000<small>Sekali bayar · siswa tidak dibatasi</small></div>
         <ul class="price-list">
           <li>Semua fitur Paket Sekolah</li>
-          <li>Kustomisasi branding &amp; domain sekolah</li>
-          <li>Migrasi data awal &amp; pelatihan online 2 sesi</li>
-          <li>Pendampingan implementasi 90 hari</li>
+          <li>Siswa tidak dibatasi</li>
+          <li>Branding &amp; bantuan setup domain sekolah</li>
+          <li>Migrasi + validasi data awal</li>
+          <li>Pelatihan online 2 sesi + pendampingan 90 hari</li>
         </ul>
         <a class="btn btn-primary" href="https://wa.me/6285395632567?text=Halo%2C%20saya%20tertarik%20dengan%20Paket%20Enterprise%20Absensi%20Sekolah." target="_blank" rel="noopener">Konsultasi Enterprise</a>
       </article>
     </div>
-    <p class="pricing-note" data-reveal>Harga di atas adalah biaya lisensi dan implementasi sekali beli untuk 1 sekolah, belum termasuk biaya layanan server/hosting serta domain. Kebutuhan hosting dan domain dikonfirmasi sebelum pembayaran agar tidak ada biaya tersembunyi. <a href="panduan.html">Baca panduan pembelian &amp; penggunaan</a>.</p>
+    <p class="pricing-note" data-reveal>Harga di atas adalah biaya lisensi dan implementasi sekali bayar untuk 1 sekolah, disesuaikan dengan biaya operasional dan pendampingan di Papua. Biaya layanan Supabase, hosting webapp, dan domain ditanggung sekolah: akun dibuat atas nama sekolah dan dibayar langsung oleh operator sekolah. Setelah serah terima, penjual tidak memegang kewenangan atas akun tersebut. Maintenance tahunan bersifat opsional dan terpisah dari harga pembelian (hubungi kami); pelatihan on-site di Papua juga ditagih terpisah untuk transport, akomodasi, dan waktu pendampingan. <a href="panduan.html">Baca panduan pembelian &amp; penggunaan</a>.</p>
   </div>
 </section>
 
@@ -1185,7 +1250,7 @@
       <article class="step-card" data-reveal style="--d:.06s">
         <span class="step-num">2</span>
         <h3>Demo &amp; penawaran</h3>
-        <p>Lihat demo alur siswa, guru, dan admin. Anda menerima rincian paket, kebutuhan hosting/domain, dan invoice.</p>
+        <p>Lihat demo alur siswa, guru, dan admin. Anda menerima rincian paket, kebutuhan Supabase/hosting/domain yang dibayar sekolah, dan invoice.</p>
       </article>
       <article class="step-card" data-reveal style="--d:.12s">
         <span class="step-num">3</span>
@@ -1200,13 +1265,13 @@
       <article class="step-card" data-reveal style="--d:.24s">
         <span class="step-num">5</span>
         <h3>Serah terima &amp; pelunasan</h3>
-        <p>APK siap dipakai, akses webapp dan panduan diserahkan. Pelunasan 50% saat serah terima, lalu pendampingan berjalan.</p>
+        <p>APK edisi paket, akses webapp, surat lisensi, dan panduan diserahkan. Akun Supabase/domain tetap milik sekolah. Pelunasan 50% saat serah terima, lalu pendampingan berjalan sesuai paket.</p>
       </article>
     </div>
     <div class="trust-band" data-reveal>
       <div class="trust-item">Konsultasi &amp; demo sebelum membeli</div>
       <div class="trust-item">Harga paket jelas, tanpa biaya tersembunyi</div>
-      <div class="trust-item">Panduan &amp; pelatihan penggunaan</div>
+      <div class="trust-item">Server &amp; domain atas nama sekolah</div>
       <div class="trust-item">Akses data terpisah per sekolah + audit log</div>
     </div>
   </div>
@@ -1225,11 +1290,11 @@
       </details>
       <details class="faq-item" data-reveal>
         <summary>Apakah ada biaya bulanan?</summary>
-        <p>Tidak ada biaya langganan aplikasi. Lisensi dibeli sekali bayar. Biaya yang bisa berjalan hanya layanan server/hosting (mis. Supabase atau hosting webapp) serta domain jika sekolah belum memilikinya.</p>
+        <p>Tidak ada langganan aplikasi; lisensi dibeli sekali bayar. Biaya yang berjalan adalah layanan Supabase, hosting webapp, dan domain. Ketiganya ditanggung sekolah dan dibayar operator sekolah langsung ke penyedianya, bukan kepada kami.</p>
       </details>
       <details class="faq-item" data-reveal>
         <summary>Apakah harga paket sudah termasuk hosting dan domain?</summary>
-        <p>Belum. Harga paket adalah biaya lisensi dan implementasi. Kebutuhan hosting dan domain dijelaskan sebelum pembayaran, dan sekolah bisa memakai layanan sendiri atau dibantu menyiapkannya dengan biaya terpisah.</p>
+        <p>Tidak. Harga paket adalah biaya lisensi dan implementasi. Akun Supabase, hosting, dan domain dibuat atas nama sekolah, lalu dibayar oleh operator sekolah. Setelah serah terima, kami tidak memegang akun, billing, maupun kewenangan atas layanan tersebut.</p>
       </details>
       <details class="faq-item" data-reveal>
         <summary>Bisakah minta demo dulu sebelum membeli?</summary>
@@ -1251,6 +1316,22 @@
         <summary>Bagaimana metode pembayaran dan pembatalan?</summary>
         <p>Pembayaran melalui transfer bank sesuai invoice: DP 50% untuk memulai implementasi dan pelunasan 50% saat serah terima. Rincian ruang lingkup dan jadwal disepakati sebelum DP dibayarkan.</p>
       </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apakah ada biaya maintenance?</summary>
+        <p>Maintenance adalah layanan tahunan opsional di luar harga pembelian, dengan tarif <a href="https://wa.me/6285395632567?text=Halo%2C%20saya%20ingin%20menanyakan%20maintenance%20Absensi%20Sekolah." target="_blank" rel="noopener">hubungi kami</a> karena menyesuaikan jumlah siswa dan kebutuhan. Maintenance tidak termasuk biaya Supabase/hosting/domain. Selama masa maintenance, sekolah memberi akses kembali melalui undangan sementara.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Bisakah upgrade paket setelah membeli?</summary>
+        <p>Bisa. Sekolah membayar selisih harga paket tujuan, lalu menerima build edisi baru dan pembaruan konfigurasi database sesuai paket. Hubungi <a href="https://wa.me/6285395632567?text=Halo%2C%20saya%20ingin%20upgrade%20paket%20Absensi%20Sekolah." target="_blank" rel="noopener">WhatsApp</a> atau <a href="mailto:honaimambruk@gmail.com?subject=Upgrade%20Paket%20Absensi%20Sekolah">email</a> untuk penawaran upgrade.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apakah bisa pelatihan on-site di sekolah?</summary>
+        <p>Pelatihan online sudah termasuk sesuai paket. Kunjungan on-site, termasuk ke sekolah di Papua, tersedia sebagai opsi berbayar terpisah untuk transport, akomodasi, dan waktu pendampingan. Hubungi kami untuk penawaran.</p>
+      </details>
+      <details class="faq-item" data-reveal>
+        <summary>Apa yang saya terima saat serah terima?</summary>
+        <p>APK edisi sesuai paket, akses webapp, panduan penggunaan, setup SQL, checksum file, invoice, dan Surat Lisensi/Berita Acara Serah Terima yang mencantumkan nama sekolah, paket, kuota siswa, serta masa dukungan.</p>
+      </details>
     </div>
   </div>
 </section>
@@ -1262,9 +1343,9 @@
         <h2>Miliki Absensi Sekolah untuk sekolah Anda.</h2>
         <p>Bayar sekali untuk menggunakan sistem absensi lengkap — APK siswa, guru, admin, dan webapp manajemen sekolah.</p>
         <ul class="buy-points">
-          <li>Harga mulai Rp 1.500.000 sekali bayar untuk 1 sekolah</li>
-          <li>Satu APK untuk siswa, guru, dan admin + webapp manajemen</li>
-          <li>Panduan implementasi, pelatihan, dan pendampingan sesuai paket</li>
+          <li>Harga mulai Rp 5.000.000 sekali bayar untuk 1 sekolah</li>
+          <li>Supabase, hosting &amp; domain ditanggung sekolah</li>
+          <li>Panduan, pelatihan, dan pendampingan sesuai paket</li>
         </ul>
       </div>
       <div class="buy-action">

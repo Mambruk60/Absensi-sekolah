@@ -34,23 +34,25 @@ Sekolah menengah, pesantren, dan institusi pendidikan yang ingin mengganti absen
 
 ## Paket &amp; Harga
 
-Harga lisensi dan implementasi **sekali bayar untuk 1 sekolah** (belum termasuk biaya layanan server/hosting dan domain):
+Harga lisensi dan implementasi **sekali bayar untuk 1 sekolah**, disesuaikan dengan biaya operasional dan pendampingan di Papua:
 
 | Paket | Harga | Cocok untuk | Termasuk |
 | --- | --- | --- | --- |
-| **Dasar** | Rp 1.500.000 | Sekolah kecil, hingga 300 siswa | Satu APK siswa/guru/admin, webapp manajemen, laporan CSV/PDF, panduan penggunaan, dukungan 30 hari |
-| **Sekolah** (paling dipilih) | Rp 2.500.000 | Hingga 1.000 siswa | Semua fitur Dasar + kios gerbang, jadwal &amp; kalender, fitur admin di APK, setup awal &amp; impor data siswa, pelatihan online 1 sesi, dukungan 60 hari |
-| **Enterprise** | Rp 4.500.000 | Sekolah besar atau kebutuhan khusus | Semua fitur Sekolah + branding &amp; domain, migrasi data awal, pelatihan online 2 sesi, pendampingan 90 hari |
+| **Dasar** | Rp 5.000.000 | Sekolah kecil, hingga 300 siswa | Satu APK siswa/guru/admin (admin versi dasar), webapp inti, laporan CSV, panduan penggunaan, dukungan 30 hari |
+| **Sekolah** (paling dipilih) | Rp 9.000.000 | Hingga 1.000 siswa | Semua fitur Dasar + admin APK lengkap (tutup sesi, koreksi status, laporan PDF), kios gerbang, jadwal semester, kalender &amp; hari libur, multi-kelas, impor data siswa, pelatihan online 1 sesi, dukungan 60 hari |
+| **Enterprise** | Rp 18.000.000 | Sekolah besar atau kebutuhan khusus | Semua fitur Sekolah + siswa tidak dibatasi, branding &amp; bantuan setup domain, migrasi + validasi data, pelatihan online 2 sesi, pendampingan 90 hari |
 
-Kebutuhan hosting dan domain dikonfirmasi sebelum pembayaran agar tidak ada biaya tersembunyi. Detail lengkap ada di [Panduan Pembelian &amp; Penggunaan](https://mambruk60.github.io/Absensi-sekolah/panduan.html).
+Setiap paket dibangun sebagai **edisi terpisah** dari satu codebase, sehingga sekolah hanya menerima fitur dan kuota sesuai paket yang dibeli.
+
+**Supabase, hosting, dan domain ditanggung sekolah.** Akun dibuat atas nama sekolah dan dibayar langsung oleh operator sekolah. Setelah serah terima, penjual tidak memegang akun, billing, maupun kewenangan atas layanan tersebut. **Maintenance tahunan** bersifat opsional dan terpisah dari harga pembelian (tarif *hubungi kami*); **pelatihan on-site di Papua** juga ditagih terpisah untuk transport, akomodasi, dan waktu pendampingan. Detail lengkap ada di [Panduan Pembelian &amp; Penggunaan](https://mambruk60.github.io/Absensi-sekolah/panduan.html).
 
 ## Cara membeli
 
 1. **Konsultasi** via WhatsApp atau email: sampaikan jumlah siswa dan kebutuhan sekolah.
-2. **Demo &amp; penawaran**: lihat demo alur siswa, guru, dan admin; terima rincian paket dan invoice.
+2. **Demo &amp; penawaran**: lihat demo alur siswa, guru, dan admin; terima rincian paket, kebutuhan Supabase/hosting/domain (dibayar sekolah), dan invoice.
 3. **DP 50%**: transfer uang muka sesuai invoice; jadwal implementasi mulai dikunci.
 4. **Implementasi &amp; pelatihan**: setup awal, impor data siswa, pelatihan online admin &amp; guru (estimasi 3–7 hari kerja setelah data lengkap).
-5. **Serah terima &amp; pelunasan**: APK, akses webapp, dan panduan diserahkan; pelunasan 50% saat serah terima.
+5. **Serah terima &amp; pelunasan**: APK edisi paket, akses webapp, surat lisensi, dan panduan diserahkan; akun Supabase/domain tetap milik sekolah; pelunasan 50% saat serah terima.
 
 Panduan lengkap: [Panduan Pembelian &amp; Penggunaan](https://mambruk60.github.io/Absensi-sekolah/panduan.html).
 
